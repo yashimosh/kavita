@@ -1,3 +1,4 @@
+import {ReadNowService} from '../../../_services/read-now.service';
 import {
   AfterViewInit,
   ChangeDetectionStrategy,
@@ -960,6 +961,12 @@ export class BookReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 
       const descopedPath = this.readerService.descopeBookReaderXpath(this.lastSeenScrollPartPath);
       this.readerService.saveProgress(this.libraryId, this.seriesId, this.volumeId, this.chapterId, tempPageNum, descopedPath).subscribe();
+
+      // Exact position for the home screen (the server only keeps the section)
+      try {
+        const [startWords] = this.getVisibleBookSpan();
+        ReadNowService.storePosition(this.chapterId, {words: Math.round(startWords), page: this.visibleBookPages()[0], total: this.totalBookPages(), at: Date.now()});
+      } catch { /* layout not ready */ }
     }
 
   }

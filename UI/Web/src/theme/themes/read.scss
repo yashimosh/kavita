@@ -1,0 +1,226 @@
+// read. — yashimosh look for Kavita (2026-11-28)
+// Loaded after dark.scss; overrides its variables. Edit colours, corners and grain here only.
+//
+// Colours: yellow = the one loud thing per screen (today's read, resume, highlights, primary buttons)
+//          red    = progress only
+//          black / white do everything else
+// Corners: soft-square. --r1 small parts, --r2 controls, --r3 cards. Data marks (bars, ticks) stay square.
+// Grain:   Zaviye method: one grey noise tile (assets/images/grain.png) blended over the ground.
+
+:root, :root .default {
+  // ---- brand ----
+  --read-yellow: #F2E200;
+  --read-red: #E3261C;
+  --read-ink: #0A0A0A;
+  --read-white: #FFFFFF;
+
+  // ---- surfaces (dark default) ----
+  --read-bg: #0A0A0A;
+  --read-card: #171717;
+  --read-card-2: #1F1F1F;
+  --read-chip: #242424;
+  --read-line: #2A2A2A;
+  --read-fg: #FFFFFF;
+  --read-sub: #9A9A9A;
+
+  // ---- corners ----
+  --r1: 2px;
+  --r2: 4px;
+  --r3: 8px;
+
+  // ---- type ----
+  --read-display: "IBM Plex Sans Arabic", system-ui, sans-serif;   // swap for the brand display face once its web licence is confirmed
+  --read-body: "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --read-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  // ---- grain ----
+  --read-grain: url("/assets/images/grain.png");
+  --read-grain-opacity: .5;
+
+  // ---- Kavita variables mapped onto the above ----
+  --primary-color: var(--read-yellow);
+  --primary-color-dark-shade: #D9CB00;
+  --primary-color-darker-shade: #BFB300;
+  --primary-color-darkest-shade: #8F8600;
+  --error-color: var(--read-red);
+  --error-accent-color: var(--read-red);
+  --body-text-color: var(--read-fg);
+  --text-muted-color: var(--read-sub);
+  --bs-body-bg: var(--read-bg);
+  --theme-color: #0A0A0A;
+
+  --colorscape-enabled: false;
+  --colorscape-primary-color: var(--read-bg);
+  --colorscape-lighter-color: var(--read-bg);
+  --colorscape-darker-color: var(--read-bg);
+  --colorscape-complementary-color: var(--read-bg);
+  --colorscape-primary-alpha-color: transparent;
+  --colorscape-lighter-alpha-color: transparent;
+  --colorscape-darker-alpha-color: transparent;
+  --colorscape-complementary-alpha-color: transparent;
+  --colorscape-primary-default-color: var(--read-bg);
+  --colorscape-lighter-default-color: var(--read-bg);
+  --colorscape-darker-default-color: var(--read-bg);
+  --colorscape-complementary-default-color: var(--read-bg);
+
+  --elevation-layer0-dark-solid: var(--read-bg);
+  --elevation-layer1-dark-solid: var(--read-card);
+  --elevation-layer2-dark-solid: var(--read-card-2);
+  --elevation-layer3-dark-solid: var(--read-chip);
+
+  --body-font-family: var(--read-body);
+  --brand-font-family: var(--read-display);
+
+  --navbar-bg-color: var(--read-bg);
+  --navbar-text-color: var(--read-fg);
+  --navbar-fa-icon-color: var(--read-fg);
+  --navbar-border-radius: 0;
+  --nav-header-bg-color: var(--read-bg);
+  --nav-header-text-color: var(--read-fg);
+  --searchbar-bg-color: var(--read-card);
+
+  --input-bg-color: var(--read-card);
+  --input-bg-readonly-color: var(--read-card-2);
+  --input-text-color: var(--read-fg);
+  --input-placeholder-color: var(--read-sub);
+  --input-border-color: var(--read-line);
+  --input-focused-border-color: var(--read-yellow);
+  --input-focus-boxshadow-color: rgba(242, 226, 0, .35);
+  --btn-focus-boxshadow-color: rgba(242, 226, 0, .45);
+
+  --btn-actions-border-radius: var(--r2);
+  --btn-primary-text-color: var(--read-ink);
+  --btn-primary-bg-color: var(--read-yellow);
+  --btn-primary-border-color: var(--read-yellow);
+  --btn-primary-hover-text-color: var(--read-ink);
+  --btn-primary-hover-bg-color: #D9CB00;
+  --btn-primary-hover-border-color: #D9CB00;
+  --btn-outline-primary-text-color: var(--read-yellow);
+  --btn-primary-text-text-color: var(--read-yellow);
+  --btn-primary-text-hover-color: #D9CB00;
+  --btn-secondary-text-color: var(--read-fg);
+  --btn-secondary-bg-color: var(--read-chip);
+  --btn-secondary-border-color: var(--read-chip);
+  --btn-secondary-font-weight: 500;
+  --btn-danger-bg-color: var(--read-red);
+  --btn-danger-border-color: var(--read-red);
+  --btn-disabled-bg-color: var(--read-chip);
+
+  --nav-tab-border-color: var(--read-line);
+  --nav-tab-text-color: var(--read-sub);
+  --nav-tab-active-text-color: var(--read-fg);
+  --nav-tab-hover-text-color: var(--read-fg);
+  --nav-tab-hover-border-color: var(--read-fg);
+  --nav-tab-border-bottom: var(--read-fg);
+  --nav-tab-hover-border-bottom: var(--read-fg);
+  --nav-link-bg-color: var(--read-fg);
+  --nav-link-active-text-color: var(--read-ink);
+  --nav-link-text-color: var(--read-sub);
+
+  --modal-bg-color: var(--read-card);
+  --modal-footer-bg-color: var(--read-card);
+  --modal-footer-border-top-color: var(--read-line);
+  --modal-body-bg-color: var(--read-card);
+
+  --checkbox-checked-bg-color: var(--read-yellow);
+  --checkbox-focus-border-color: var(--read-yellow);
+  --radio-accent-color: var(--read-yellow);
+  --radio-hover-accent-color: var(--read-yellow);
+
+  --tagbadge-border-color: var(--read-line);
+  --tagbadge-bg-color: var(--read-chip);
+  --tagbadge-filled-bg-color: var(--read-fg);
+  --tagbadge-filled-text-color: var(--read-ink);
+  --tagbadge-pill-hover-bg-color: var(--read-card-2);
+
+  --side-nav-bg-color: var(--read-bg);
+  --side-nav-mobile-bg-color: var(--read-bg);
+  --side-nav-text-color: var(--read-sub);
+  --side-nav-hover-text-color: var(--read-fg);
+  --side-nav-hover-bg-color: var(--read-card);
+  --side-nav-header-text-color: var(--read-sub);
+  --side-nav-border-radius: var(--r2);
+  --side-nav-item-active-color: var(--read-yellow);
+  --side-nav-item-active-text-color: var(--read-fg);
+  --side-nav-active-bg-color: var(--read-card);
+  --side-nav-item-color: var(--read-line);
+
+  --list-group-item-border-color: var(--read-line);
+  --list-group-hover-bg-color: var(--read-card);
+  --search-list-group-item-bg-color: var(--read-card);
+
+  --popover-body-bg-color: var(--read-card-2);
+  --popover-bg-color: var(--read-card-2);
+  --popover-border-color: var(--read-line);
+  --dropdown-item-bg-color: var(--read-card-2);
+  --dropdown-item-hover-bg-color: var(--read-chip);
+  --dropdown-item-hover-text-color: var(--read-fg);
+
+  --pagination-active-link-border-color: var(--read-fg);
+  --pagination-active-link-bg-color: var(--read-fg);
+  --pagination-active-link-text-color: var(--read-ink);
+  --pagination-link-border-color: var(--read-line);
+  --pagination-link-bg-color: var(--read-card);
+  --pagination-link-hover-color: var(--read-yellow);
+
+  --progress-bg-color: var(--read-chip);
+  --progress-bar-color: var(--read-red);
+
+  --accordion-surface-bg-color: var(--read-card);
+  --accordion-body-border-color: var(--read-line);
+  --accordion-hairline-color: var(--read-line);
+  --accordion-border-hover-color: var(--read-sub);
+  --breadcrumb-bg-color: var(--read-card);
+  --rating-star-color: var(--read-yellow);
+  --ratingstar-star-filled: var(--read-yellow);
+  --hr-color: var(--read-line);
+  --accent-bg-color: var(--read-card);
+  --accent-text-color: var(--read-sub);
+
+  --card-bg-color: transparent;
+  --card-text-color: var(--read-fg);
+  --card-border-color: transparent;
+  --card-border-radius: var(--r1);
+  --card-progress-bar-color: var(--read-red);
+  --card-overlay-hover-bg-color: rgba(10, 10, 10, .45);
+  --card-body-bg-color: transparent;
+  --card-hover-bg-color: var(--read-card);
+  --card-progress-height: 0.25rem;
+
+  --input-range-color: var(--read-red);
+  --input-range-active-color: var(--read-red);
+  --drawer-bg-color: var(--read-card);
+  --drawer-text-color: var(--read-fg);
+  --carousel-header-text-color: var(--read-fg);
+  --carousel-btn-color: var(--read-fg);
+
+  --event-widget-bg-color: var(--read-card);
+  --event-widget-item-bg-color: var(--read-card);
+  --event-widget-update-bg-color: var(--read-yellow);
+  --event-widget-activity-bg-color: var(--read-yellow);
+
+  --bulk-selection-highlight-text-color: var(--read-yellow);
+  --bulk-selection-bg-color: var(--read-ink);
+  --review-spoiler-bg-color: var(--read-yellow);
+
+  --login-card-bg-color: var(--read-card);
+  --login-card-border-color: var(--read-yellow);
+  --login-input-background-color: var(--read-chip);
+  --login-input-box-shadow-focus: 0 0 0 0.0625rem var(--read-yellow);
+  --login-forgot-password-color: var(--read-yellow);
+  --login-background-opacity: 0;
+  --login-input-font-family: var(--read-body);
+
+  --detail-title-color: var(--read-fg);
+  --detail-subtitle-color: var(--read-sub);
+  --label-card-bg: var(--read-card);
+  --label-card-border: transparent;
+  --label-card-icon-color: var(--read-fg);
+  --label-card-label-color: var(--read-sub);
+  --label-card-value-color: var(--read-fg);
+
+  --card-download-indicator-active-color: var(--read-yellow);
+  --card-download-indicator-completed-color: var(--read-yellow);
+  --media-format-pill-book-color: var(--read-yellow);
+  --match-confidence-chip-strong-color: var(--read-yellow);
+}

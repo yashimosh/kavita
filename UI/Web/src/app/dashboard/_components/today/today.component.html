@@ -1,0 +1,102 @@
+<section class="today">
+  <header class="greet">
+    <div>
+      <h1 class="greet-a">{{greeting()}}{{name() ? ', ' + name() : ''}}</h1>
+      <p class="greet-b">{{greetLine()}}</p>
+    </div>
+    <div class="chips">
+      @if (streak() > 0) {
+        <span class="read-chip is-on">{{streak()}}-day streak</span>
+      }
+      <span class="read-chip is-line">{{dateLabel}}</span>
+    </div>
+  </header>
+
+  <div class="grid">
+    <!-- Today's read: the one loud card -->
+    <article class="call read-grain" #callCard>
+      <div class="call-top">
+        <span class="read-label">Today's read</span>
+      </div>
+      <h2 class="call-head">{{verdict().head}}</h2>
+      @if (now(); as n) {
+        <p class="call-sub">{{verdict().sub}}</p>
+        <div class="call-chips">
+          <span>Page {{n.page}} / {{n.totalPages}}</span>
+          <span>{{n.percent}}%</span>
+          <span>{{hours(n)}}</span>
+        </div>
+        <button class="call-book" type="button" (click)="resume()">
+          <img [src]="n.coverUrl" alt="" loading="lazy" />
+          <span class="call-book-text">
+            <span class="t">{{n.series.name}}</span>
+            <span class="m">Continue reading</span>
+          </span>
+          <span class="go" aria-hidden="true"><i class="fa-solid fa-arrow-right"></i></span>
+        </button>
+      } @else if (readNow.loaded()) {
+        <p class="call-sub">{{verdict().sub}}</p>
+        <a class="call-book dark-exempt" routerLink="/library/1">
+          <span class="call-book-text"><span class="t">Open the library</span></span>
+          <span class="go" aria-hidden="true"><i class="fa-solid fa-arrow-right"></i></span>
+        </a>
+      }
+    </article>
+
+    <!-- This week -->
+    <article class="read-card tile">
+      <div class="tile-top"><b>This week</b><span class="pill">pages</span></div>
+      <div class="read-num big">{{weekTotal()}}</div>
+      <div class="cols" aria-hidden="true">
+        @for (d of week(); track $index) {
+          <i [class.on]="d.pages > 0 && !d.isToday" [class.now]="d.isToday && d.pages > 0"
+             [style.height.%]="d.pages > 0 ? 8 + 92 * d.pages / weekMax() : 6"></i>
+        }
+      </div>
+      <div class="days">
+        @for (d of week(); track $index) { <span [class.is-today]="d.isToday">{{d.label}}</span> }
+      </div>
+    </article>
+
+    <!-- Today vs goal -->
+    <article class="read-card tile">
+      <div class="tile-top"><b>Today</b><button type="button" class="pill" (click)="nextGoal()" title="Change daily goal">goal {{goal()}}</button></div>
+      <div class="read-num big">{{goalPercent()}}<sup>%</sup></div>
+      <div class="goal">
+        <div class="goal-bar"><i [style.width.%]="goalPercent()"></i></div>
+        <span class="goal-text">{{todayPages()}} / {{goal()}} pages</span>
+      </div>
+      <p class="foot">
+        @if (todayPages() >= goal()) { Goal done. } @else { {{goal() - todayPages()}} more pages hits your goal. }
+      </p>
+    </article>
+
+    <!-- Reading log, last 24 h -->
+    @if (lanes().length > 0) {
+      <article class="read-card log">
+        <div class="tile-top"><b>Reading log</b><span class="read-label">Last 24 h · {{logMinutes()}} min</span></div>
+        <div class="lanes">
+          @for (lane of lanes(); track lane.name) {
+            <span class="ln">{{lane.name}}</span>
+            <div class="lane">
+              @for (s of lane.spans; track $index) { <i [class.now]="s.now" [style.left.%]="s.left" [style.width.%]="s.width"></i> }
+            </div>
+          }
+        </div>
+        <div class="ticks">@for (t of logTicks(); track $index) { <span>{{t}}</span> }</div>
+      </article>
+    }
+  </div>
+</section>
+
+<!-- Folded call: stays at the top once the card scrolls away -->
+@if (folded() && now(); as n) {
+  <button type="button" class="fold read-grain" (click)="resume()">
+    <img [src]="n.coverUrl" alt="" />
+    <span class="fold-text">
+      <span class="t">{{verdict().head}}</span>
+      <span class="m">{{n.minutesToChapterEnd !== null ? n.minutesToChapterEnd + ' min · ' : ''}}page {{n.page}} / {{n.totalPages}}</span>
+    </span>
+    <span class="go" aria-hidden="true"><i class="fa-solid fa-arrow-right"></i></span>
+  </button>
+}

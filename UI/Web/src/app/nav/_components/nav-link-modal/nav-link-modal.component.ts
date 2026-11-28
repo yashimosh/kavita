@@ -34,6 +34,10 @@ export class NavLinkModalComponent {
     return ['/profile', this.accountService.currentUser()?.id ?? ''];
   });
 
+  upload() {
+    this.modal.close('upload');
+  }
+
   close() {
     this.modal.close();
   }

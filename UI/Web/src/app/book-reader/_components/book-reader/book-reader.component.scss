@@ -463,3 +463,23 @@ $pagination-opacity: 0;
     transition: width 200ms ease;
   }
 }
+
+/* ---- read. ---- */
+.action-bar {
+  box-shadow: none;
+  .btn { border-radius: var(--r2); border: 0; }
+  .btn-secondary, .btn-outline-secondary { background: transparent; }
+  .btn-secondary:hover, .btn-outline-secondary:hover { background: rgba(128, 128, 128, .18); }
+  .book-title-text { font-family: var(--read-mono); font-size: 0.75rem; letter-spacing: .04em; text-transform: uppercase; }
+  a.btn-link { font-family: var(--read-mono); text-decoration: none; color: inherit; font-weight: 500; }
+  .next-page-highlight { color: inherit; }
+}
+.bottom-bar .action-bar {
+  font-family: var(--read-mono); font-size: 0.75rem; letter-spacing: .03em;
+}
+.reader-header { border-bottom-color: rgba(128, 128, 128, .2); }
+.book-progress-line {
+  height: 4px;
+  background-color: rgba(128, 128, 128, 0.22);
+  .book-progress-line-fill { background-color: var(--read-red); }
+}

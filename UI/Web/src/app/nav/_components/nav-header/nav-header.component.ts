@@ -1,3 +1,4 @@
+import {ReadNowService} from '../../../_services/read-now.service';
 import {DOCUMENT} from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -72,6 +73,7 @@ export class NavHeaderComponent {
   protected readonly navService = inject(NavService);
   protected readonly imageService = inject(ImageService);
   protected readonly breakpointService = inject(BreakpointService);
+  protected readonly readNow = inject(ReadNowService);
   protected readonly modalService = inject(ModalService);
   protected readonly metadataService = inject(MetadataService);
   private readonly annotationService = inject(AnnotationService);
@@ -228,7 +230,8 @@ export class NavHeaderComponent {
   }
 
   openLinkSelectionMenu() {
-    this.modalService.open(NavLinkModalComponent, {fullscreen: 'sm'});
+    const ref = this.modalService.open(NavLinkModalComponent, {fullscreen: 'sm'});
+    ref.result.then(res => { if (res === 'upload') this.triggerUpload(); }).catch(() => {});
   }
 
   protected readonly FilterField = SeriesFilterField;

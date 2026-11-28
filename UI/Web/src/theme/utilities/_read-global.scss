@@ -1,0 +1,94 @@
+// read. — global look: type, grain, corners, buttons, chips. Colours live in themes/read.scss.
+
+body {
+  font-family: var(--read-body);
+  background-color: var(--read-bg);
+  color: var(--read-fg);
+  -webkit-font-smoothing: antialiased;
+}
+
+// Grain over the whole app (not inside readers: their own containers sit above it with .read-no-grain)
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2147483000;
+  background: var(--read-grain);
+  mix-blend-mode: overlay;
+  opacity: var(--read-grain-opacity);
+}
+body.read-no-grain::after { display: none; }
+
+h1, h2, h3, .title, .read-display {
+  font-family: var(--read-display);
+  letter-spacing: -0.02em;
+}
+
+// Mono label: small caps metadata
+.read-label {
+  font-family: var(--read-mono);
+  font-size: 0.6875rem;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--read-sub);
+}
+
+// Big light numerals with small unit
+.read-num {
+  font-family: var(--read-display);
+  font-weight: 300;
+  letter-spacing: -0.05em;
+  line-height: .9;
+  sup { font-size: .4em; letter-spacing: 0; vertical-align: top; position: relative; top: .25em; margin-left: 2px; }
+}
+
+// Buttons: soft-square
+.btn { border-radius: var(--r2); }
+.btn-primary { font-weight: 600; }
+.btn-sm { border-radius: var(--r1); }
+
+// Chips
+.read-chip {
+  display: inline-flex; align-items: center; gap: .375rem;
+  height: 1.625rem; padding: 0 .6875rem;
+  border-radius: var(--r1);
+  background: var(--read-chip); color: var(--read-fg);
+  font-size: .75rem; white-space: nowrap; border: 0;
+  &.is-on { background: var(--read-fg); color: var(--read-ink); }
+  &.is-line { background: transparent; border: 1px solid var(--read-line); }
+}
+
+// Cards (our own surfaces)
+.read-card {
+  background: var(--read-card);
+  border-radius: var(--r3);
+  padding: 1rem;
+}
+
+// Progress track: square data mark
+.read-track {
+  height: .375rem; background: var(--read-chip); position: relative;
+  > i { position: absolute; inset: 0 auto 0 0; background: var(--read-red); }
+}
+
+// Grain on yellow surfaces
+.read-grain { position: relative; isolation: isolate; }
+.read-grain::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  background: var(--read-grain); mix-blend-mode: overlay; opacity: .35;
+}
+
+// Inputs, dropdowns, modals, offcanvas: soft-square
+.form-control, .form-select, .input-group-text { border-radius: var(--r2); }
+.dropdown-menu { border-radius: var(--r2); border: 1px solid var(--read-line); }
+.modal-content { border-radius: var(--r3); }
+.badge { border-radius: var(--r1); }
+.nav-pills .nav-link { border-radius: var(--r2); }
+
+// Phone tab bar: keep the last row of content clear of it
+body:has(app-read-tabbar) router-outlet ~ * { padding-bottom: 6.5rem; display: block; }
+
+// Readers: text must stay sharp, so the grain almost goes
+body:has(.reading-section)::after { opacity: .06; }
+body:has(app-manga-reader)::after, body:has(app-pdf-reader)::after { display: none; }

@@ -151,3 +151,33 @@
     box-shadow: none;
   }
 }
+
+/* ---- read. ---- */
+.navbar { border-bottom: 1px solid var(--read-line); }
+.navbar-brand { margin: 0 1.25rem 0 0.75rem; }
+.read-wordmark {
+  font-family: var(--read-display); font-weight: 700; font-size: 1.375rem; letter-spacing: -0.04em;
+  color: var(--read-fg); line-height: 1;
+}
+.read-seg {
+  gap: 4px; padding: 4px; margin-right: 1rem; border-radius: var(--r3); background: var(--read-card); flex: none;
+  a {
+    height: 2.25rem; padding: 0 0.875rem; border-radius: var(--r2);
+    display: flex; align-items: center; gap: 0.5rem;
+    font-size: 0.8125rem; color: var(--read-sub); text-decoration: none; white-space: nowrap;
+    i { font-size: 0.8rem; }
+    &:hover { color: var(--read-fg); }
+    &.is-on { background: var(--read-fg); color: var(--read-ink); }
+  }
+}
+.navbar-nav .nav-item.search { max-width: 26rem; }
+.read-now {
+  align-items: center; gap: 0.625rem; height: 2.5rem; padding: 0 0.3125rem 0 0.875rem; margin-right: 0.75rem;
+  background: var(--read-yellow); color: var(--read-ink); border: 0; border-radius: var(--r2);
+  max-width: 22rem; cursor: pointer;
+  > * { position: relative; z-index: 1; }
+  .read-label { color: rgba(10, 10, 10, .6); }
+  .read-now-title { font-size: 0.8125rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .read-now-meta { font-family: var(--read-mono); font-size: 0.6875rem; white-space: nowrap; color: rgba(10, 10, 10, .65); }
+  .go { width: 1.875rem; height: 1.875rem; border-radius: var(--r2); background: rgba(10, 10, 10, .09); display: grid; place-items: center; flex: none; }
+}
