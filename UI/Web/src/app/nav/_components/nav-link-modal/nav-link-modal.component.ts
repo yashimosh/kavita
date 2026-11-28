@@ -1,3 +1,4 @@
+import {ReadSchemeService} from '../../../_services/read-scheme.service';
 import {ChangeDetectionStrategy, ChangeDetectorRef, Component, computed, inject} from '@angular/core';
 import {WikiLink} from "../../../_models/wiki";
 import {NgbActiveModal} from "@ng-bootstrap/ng-bootstrap";
@@ -26,6 +27,8 @@ export class NavLinkModalComponent {
 
   private readonly cdRef = inject(ChangeDetectorRef);
   private readonly modal = inject(NgbActiveModal);
+  protected readonly scheme = inject(ReadSchemeService);
+  protected readonly schemeLabel = computed(() => ({system: 'Follow device', light: 'Light', dark: 'Dark'})[this.scheme.choice()]);
   private readonly router = inject(Router);
   protected readonly navService = inject(NavService);
   private readonly accountService = inject(AccountService);

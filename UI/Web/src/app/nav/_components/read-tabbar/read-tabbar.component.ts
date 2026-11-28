@@ -41,7 +41,7 @@ import {ReadNowService} from '../../../_services/read-now.service';
       width: 2.875rem; height: 2.875rem; border-radius: var(--r2);
       display: grid; place-items: center; color: var(--read-sub); font-size: 1.05rem; text-decoration: none;
     }
-    .bar a.is-on { background: var(--read-fg); color: var(--read-ink); }
+    .bar a.is-on { background: var(--read-fg); color: var(--read-bg); }
     .fab {
       width: 3.875rem; height: 3.875rem; border-radius: var(--r3); border: 0; flex: none;
       background: var(--read-yellow); color: var(--read-ink); font-size: 1.25rem;

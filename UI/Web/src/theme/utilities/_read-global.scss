@@ -55,7 +55,7 @@ h1, h2, h3, .title, .read-display {
   border-radius: var(--r1);
   background: var(--read-chip); color: var(--read-fg);
   font-size: .75rem; white-space: nowrap; border: 0;
-  &.is-on { background: var(--read-fg); color: var(--read-ink); }
+  &.is-on { background: var(--read-fg); color: var(--read-bg); }
   &.is-line { background: transparent; border: 1px solid var(--read-line); }
 }
 
@@ -92,3 +92,10 @@ body:has(app-read-tabbar) router-outlet ~ * { padding-bottom: 6.5rem; display: b
 // Readers: text must stay sharp, so the grain almost goes
 body:has(.reading-section)::after { opacity: .06; }
 body:has(app-manga-reader)::after, body:has(app-pdf-reader)::after { display: none; }
+
+// Kavita paints a cover-colour wash behind every page (colourscape). We use a flat ground instead,
+// which also lets light mode work.
+.fullpage-background { display: none !important; }
+html, body { background-color: var(--read-bg); }
+// The built-in "Dark" site theme puts Bootstrap's .bg-dark (!important) on <body>
+:root.read-light body.bg-dark { background-color: var(--read-bg) !important; }

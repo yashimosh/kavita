@@ -7,6 +7,7 @@
 
 // read. (yashimosh) look: overrides dark.scss
 @use './theme/themes/read';
+@use './theme/themes/read-light';
 @use './theme/fonts-read';
 
 // Import colors for overrides of bootstrap theme
