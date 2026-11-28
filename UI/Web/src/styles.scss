@@ -5,6 +5,10 @@
 // Import themes which define the css variables we use to customize the app
 @use './theme/themes/dark';
 
+// read. (yashimosh) look: overrides dark.scss
+@use './theme/themes/read';
+@use './theme/fonts-read';
+
 // Import colors for overrides of bootstrap theme
 @use './theme/toastr' as toastr;
 
@@ -59,6 +63,7 @@
 @use './theme/utilities/animations';
 @use './theme/utilities/global';
 @use "./theme/utilities/spinners";
+@use './theme/utilities/read-global';
 
 @use './theme/directives/resize';
 
@@ -111,7 +116,7 @@ app-root {
 }
 
 body {
-  font-family: 'Poppins', sans-serif;
+  font-family: var(--read-body);
   overflow: hidden; // When this is enabled, it will break the webtoon reader. The nav.service will automatically remove/apply on toggling them
   scrollbar-color: rgba(255,255,255,0.3) rgba(0, 0, 0, 0.1);
   scrollbar-width: thin;

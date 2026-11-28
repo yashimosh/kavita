@@ -1,63 +1,134 @@
-<div class="main-container container-fluid">
-  <app-side-nav-companion-bar [hasFilter]="false">
-    <div title class="d-flex align-items-center gap-2">
-      <button class="btn btn-sm btn-outline-secondary" (click)="goBack()">
-        <i class="fa fa-arrow-left"></i>
-      </button>
-      @if (!editingTitle) {
-        <h4 class="mb-0" style="cursor:pointer" (click)="startEditTitle()" title="Click to rename">
-          {{ shelf()?.title }}
-          <i class="fa fa-pencil ms-1 text-muted" style="font-size:0.7em"></i>
-        </h4>
-      } @else {
-        <div class="d-flex gap-2">
-          <input class="form-control form-control-sm" [(ngModel)]="editTitle" (keyup.enter)="saveTitle()" autofocus />
-          <button class="btn btn-primary btn-sm" (click)="saveTitle()">Save</button>
-          <button class="btn btn-outline-secondary btn-sm" (click)="editingTitle = false">Cancel</button>
-        </div>
-      }
-    </div>
-    <h5 subtitle>
-      {{ series().length }} book{{ series().length !== 1 ? 's' : '' }}
-      <button class="btn btn-sm btn-primary ms-2" (click)="addFromLibrary()">
-        <i class="fa fa-plus me-1"></i>Add from Library
-      </button>
-    </h5>
-  </app-side-nav-companion-bar>
+<div class="page">
 
-  @if (isLoading()) {
-    <div class="text-center py-5"><i class="fa fa-spinner fa-spin fa-2x"></i></div>
-  }
+  <!-- Jump between shelves -->
+  <nav class="switcher" aria-label="Shelves">
+    <a class="read-chip is-line dark-exempt" routerLink="/shelves"><i class="fa fa-chevron-left me-1" aria-hidden="true"></i>All shelves</a>
+    @for (s of shelves(); track s.id) {
+      <a class="read-chip dark-exempt" [class.is-on]="s.id === shelfId()" [routerLink]="['/shelves', s.id]"
+         [attr.aria-current]="s.id === shelfId() ? 'page' : null">{{ s.title }} <span class="n">{{ s.itemCount }}</span></a>
+    }
+  </nav>
 
-  @if (!isLoading() && series().length === 0) {
-    <div class="empty-state text-center py-5">
-      <i class="fa fa-book-open fa-3x mb-3 text-muted"></i>
-      <p class="text-muted">This shelf is empty. Use "Add from Library" above, or add books from any series card's menu.</p>
-    </div>
-  }
-
-  <div class="series-grid">
-    @for (s of series(); track s.id) {
-      <div class="series-card" (click)="openSeries(s)">
-        <div class="series-cover">
-          @if (s.coverImage) {
-            <img [src]="imageService.getSeriesCoverImage(s.id)" [alt]="s.name" />
-          } @else {
-            <div class="series-cover-placeholder">
-              <i class="fa fa-book"></i>
-            </div>
-          }
-        </div>
-        <div class="series-info">
-          <div class="series-title">{{ s.name }}</div>
-        </div>
-        <button class="btn btn-sm btn-outline-danger series-remove"
-                (click)="removeFromShelf($event, s)"
-                title="Remove from shelf">
-          <i class="fa fa-times"></i>
-        </button>
+  <header class="head">
+    @if (!renaming()) {
+      <div class="title-block">
+        <h1>{{ shelf()?.title }}</h1>
+        <p class="read-label">{{ series().length }} {{ series().length === 1 ? 'book' : 'books' }}</p>
+      </div>
+    } @else {
+      <div class="rename">
+        <input class="form-control" [(ngModel)]="editTitle" (keyup.enter)="saveTitle()" (keyup.escape)="renaming.set(false)" aria-label="Shelf name" autofocus />
+        <button class="btn btn-primary" type="button" (click)="saveTitle()">Save</button>
+        <button class="btn btn-secondary" type="button" (click)="renaming.set(false)">Cancel</button>
       </div>
     }
-  </div>
 
+    <div class="actions">
+      <button class="btn btn-primary" type="button" (click)="openAdd()"><i class="fa fa-plus me-2" aria-hidden="true"></i>Add books</button>
+      @if (series().length > 0) {
+        <button class="btn btn-secondary" type="button" [class.active]="editing()" (click)="editing.set(!editing()); adding.set(false)">
+          {{ editing() ? 'Done' : 'Edit' }}
+        </button>
+      }
+      <div class="menu">
+        <button class="btn btn-secondary" type="button" aria-label="Shelf options" [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(!menuOpen())">
+          <i class="fa fa-ellipsis" aria-hidden="true"></i>
+        </button>
+        @if (menuOpen()) {
+          <div class="menu-list" role="menu">
+            <button type="button" role="menuitem" (click)="startRename()">Rename shelf</button>
+            <button type="button" role="menuitem" class="danger" (click)="deleteShelf()">Delete shelf</button>
+          </div>
+        }
+      </div>
+    </div>
+  </header>
+
+  <!-- Add books: search the whole library -->
+  @if (adding()) {
+    <section class="add read-card" aria-label="Add books">
+      <div class="add-head">
+        <b>Add books to {{ shelf()?.title }}</b>
+        <button class="btn btn-secondary btn-sm" type="button" (click)="closeAdd()">Done</button>
+      </div>
+      <div class="find">
+        <i class="fa fa-magnifying-glass" aria-hidden="true"></i>
+        <input class="form-control" type="search" placeholder="Search your library by title" autofocus
+               [ngModel]="query()" (ngModelChange)="onQuery($event)" aria-label="Search your library" />
+      </div>
+      @if (searching()) {
+        <p class="hint">Searching…</p>
+      } @else if (query().trim().length < 2) {
+        <p class="hint">Type at least two letters of a title.</p>
+      } @else if (results().length === 0) {
+        <p class="hint">Nothing found for "{{ query() }}".</p>
+      }
+      <ul class="results">
+        @for (r of results(); track r.seriesId) {
+          @let added = inShelf().has(r.seriesId);
+          <li>
+            <img [src]="imageService.getSeriesCoverImage(r.seriesId)" alt="" loading="lazy" />
+            <span class="r-name">{{ r.name }}<span class="r-lib">{{ r.libraryName }}</span></span>
+            <button type="button" class="btn btn-sm" [class.btn-primary]="!added" [class.btn-secondary]="added" (click)="toggleResult(r)">
+              @if (added) { <i class="fa fa-check me-1" aria-hidden="true"></i>On shelf } @else { <i class="fa fa-plus me-1" aria-hidden="true"></i>Add }
+            </button>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+
+  <!-- Find + sort inside the shelf -->
+  @if (series().length > 4) {
+    <div class="tools">
+      <div class="find">
+        <i class="fa fa-magnifying-glass" aria-hidden="true"></i>
+        <input class="form-control" type="search" placeholder="Find in this shelf" [ngModel]="filter()" (ngModelChange)="filter.set($event)" aria-label="Find in this shelf" />
+      </div>
+      <div class="sort" role="group" aria-label="Sort">
+        <button type="button" class="read-chip" [class.is-on]="sort() === 'added'" (click)="sort.set('added')">Added</button>
+        <button type="button" class="read-chip" [class.is-on]="sort() === 'title'" (click)="sort.set('title')">Title</button>
+        <button type="button" class="read-chip" [class.is-on]="sort() === 'progress'" (click)="sort.set('progress')">Reading</button>
+      </div>
+    </div>
+  }
+
+  @if (editing()) {
+    <p class="edit-note">Tap <b>Remove</b> to take a book off this shelf. It stays in your library.</p>
+  }
+
+  @if (isLoading()) {
+    <div class="text-center py-5"><span class="spinner-border spinner-border-sm" role="status" aria-label="Loading"></span></div>
+  } @else if (series().length === 0 && !adding()) {
+    <div class="empty read-card">
+      <h2>This shelf is empty</h2>
+      <p>Search your library and add books to it.</p>
+      <button class="btn btn-primary" type="button" (click)="openAdd()">Add books</button>
+    </div>
+  }
+
+  <ul class="books" [class.editing]="editing()">
+    @for (s of visible(); track s.id) {
+      @let p = progress(s);
+      <li>
+        <button type="button" class="book" (click)="openSeries(s)" [attr.aria-label]="s.name" [disabled]="editing()">
+          <span class="cover">
+            <img [src]="imageService.getSeriesCoverImage(s.id)" alt="" loading="lazy" />
+            @if (p > 0 && p < 100) { <span class="pct">{{ p }}%</span> }
+            @if (p >= 100) { <span class="pct done">Read</span> }
+          </span>
+          <span class="name">{{ s.name }}</span>
+        </button>
+        @if (editing()) {
+          <button type="button" class="remove" (click)="remove(s)" [attr.aria-label]="'Remove ' + s.name + ' from this shelf'">
+            <i class="fa fa-xmark me-1" aria-hidden="true"></i>Remove
+          </button>
+        }
+      </li>
+    }
+  </ul>
+
+  @if (filter() && visible().length === 0) {
+    <p class="hint">No book in this shelf matches "{{ filter() }}".</p>
+  }
 </div>

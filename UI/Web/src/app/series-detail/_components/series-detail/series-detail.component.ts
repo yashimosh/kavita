@@ -1,3 +1,4 @@
+import {NowReading, ReadNowService} from '../../../_services/read-now.service';
 import {DOCUMENT, Location, NgClass, NgStyle, NgTemplateOutlet} from '@angular/common';
 import {DownloadEntityType} from '../../../shared/_models/download-queue-item';
 import {
@@ -154,6 +155,7 @@ const READING_HISTORY_PAGE_SIZE = 10;
 class SeriesDetailComponent implements OnInit, AfterViewInit {
 
   protected readonly DownloadEntityType = DownloadEntityType;
+  private readonly readNowService = inject(ReadNowService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly route = inject(ActivatedRoute);
   private readonly seriesService = inject(SeriesService);
@@ -362,6 +364,13 @@ class SeriesDetailComponent implements OnInit, AfterViewInit {
   });
 
   readingTimeLeft = signal<HourEstimateRange | null>(null);
+  /** Where you are in this book, in real pages (EPUB) */
+  seriesProgress = signal<NowReading | null>(null);
+  /** Summary without stray markdown bold marks (imports often keep them) */
+  cleanSummary = computed(() => {
+    const raw = this.seriesMetadata()?.summary || '';
+    return raw.replace(/\*\*([^*]+?)\*\*/g, '<b>$1</b>').replace(/\*\*/g, '');
+  });
 
 
   seriesCoverImage = computed(() => this.imageService.getSeriesCoverImage(this.seriesId()));
@@ -636,6 +645,12 @@ class SeriesDetailComponent implements OnInit, AfterViewInit {
 
     this.readerService.getTimeLeft(seriesId).subscribe((timeLeft) => {
       this.readingTimeLeft.set(timeLeft);
+      const current = this.series();
+      if (current && current.pagesRead > 0) {
+        this.readNowService.forSeries(current).subscribe(sp => this.seriesProgress.set(sp));
+      } else {
+        this.seriesProgress.set(null);
+      }
     });
 
     this.setContinuePoint();

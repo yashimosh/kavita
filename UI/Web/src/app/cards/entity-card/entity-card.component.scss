@@ -357,3 +357,18 @@
   }
 }
 
+
+/* ---- read. ---- */
+.overlay { border-radius: var(--r1); overflow: hidden; }
+.card-title-container {
+  align-items: flex-start; padding: 0.5rem 0 0; gap: 0.25rem;
+  app-series-format { opacity: .55; margin-top: 1px; }
+  .card-title {
+    text-align: left; font-size: 0.8125rem; line-height: 1.3;
+    a {
+      white-space: normal;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    }
+  }
+}
+.progress-banner .progress { border-radius: 0; }

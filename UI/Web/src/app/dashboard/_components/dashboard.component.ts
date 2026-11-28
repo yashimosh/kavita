@@ -1,3 +1,4 @@
+import {TodayComponent} from './today/today.component';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -66,7 +67,7 @@ enum StreamId {
   templateUrl: './dashboard.component.html',
   styleUrls: ['./dashboard.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SideNavCompanionBarComponent, RouterLink, CarouselReelComponent, AsyncPipe, TranslocoDirective, NgTemplateOutlet, LoadingComponent, EntityCardComponent, PromotedIconComponent]
+  imports: [TodayComponent, SideNavCompanionBarComponent, RouterLink, CarouselReelComponent, AsyncPipe, TranslocoDirective, NgTemplateOutlet, LoadingComponent, EntityCardComponent, PromotedIconComponent]
 })
 export class DashboardComponent {
 

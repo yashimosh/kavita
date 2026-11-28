@@ -1,16 +1,25 @@
-import {ChangeDetectionStrategy, Component, inject, OnInit, signal} from '@angular/core';
-import {Router} from '@angular/router';
-import {NgForOf, NgIf} from '@angular/common';
+import {ChangeDetectionStrategy, Component, computed, inject, OnInit, signal} from '@angular/core';
+import {Router, RouterLink} from '@angular/router';
 import {FormsModule} from '@angular/forms';
+import {catchError, forkJoin, of} from 'rxjs';
 import {Shelf} from '../../../_models/shelf';
+import {Series} from '../../../_models/series';
 import {ShelfService} from '../../../_services/shelf.service';
 import {ImageService} from '../../../_services/image.service';
-import {SideNavCompanionBarComponent} from '../../../sidenav/_components/side-nav-companion-bar/side-nav-companion-bar.component';
 
+interface ShelfRow {
+  shelf: Shelf;
+  books: Series[];
+  reading: number;
+}
+
+/**
+ * All shelves as rows you can tap: name, how many books, the first covers, how many you are reading.
+ */
 @Component({
   selector: 'app-all-shelves',
   standalone: true,
-  imports: [NgForOf, NgIf, FormsModule, SideNavCompanionBarComponent],
+  imports: [FormsModule, RouterLink],
   templateUrl: './all-shelves.component.html',
   styleUrls: ['./all-shelves.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -20,17 +29,25 @@ export class AllShelvesComponent implements OnInit {
   private readonly router = inject(Router);
   public readonly imageService = inject(ImageService);
 
-  shelves = signal<Shelf[]>([]);
-  isLoading = signal(true);
-
+  readonly rows = signal<ShelfRow[]>([]);
+  readonly isLoading = signal(true);
+  readonly filter = signal('');
+  readonly creating = signal(false);
   newShelfTitle = '';
-  showCreateForm = false;
+
+  readonly visibleRows = computed(() => {
+    const q = this.filter().trim().toLowerCase();
+    return q ? this.rows().filter(r => r.shelf.title.toLowerCase().includes(q)) : this.rows();
+  });
+  readonly totalBooks = computed(() => this.rows().reduce((a, r) => a + r.shelf.itemCount, 0));
+
+  // Upload (drop a file anywhere on the page, or the button at the bottom)
   dragOver = false;
   uploadFile: File | null = null;
   uploadTitle = '';
   showUploadModal = false;
-  isUploading = signal(false);
-  uploadMessage = signal('');
+  readonly isUploading = signal(false);
+  readonly uploadMessage = signal('');
 
   ngOnInit() {
     this.loadShelves();
@@ -39,33 +56,48 @@ export class AllShelvesComponent implements OnInit {
   loadShelves() {
     this.isLoading.set(true);
     this.shelfService.getShelves().subscribe({
-      next: shelves => {
-        this.shelves.set(shelves);
-        this.isLoading.set(false);
-      },
-      error: () => this.isLoading.set(false)
+      next: shelves => this.loadPreviews(shelves),
+      error: () => this.isLoading.set(false),
     });
   }
 
-  openShelf(shelf: Shelf) {
-    this.router.navigate(['/shelves', shelf.id]);
+  private loadPreviews(shelves: Shelf[]) {
+    const sorted = [...shelves].sort((a, b) => a.title.localeCompare(b.title));
+    if (sorted.length === 0) {
+      this.rows.set([]);
+      this.isLoading.set(false);
+      return;
+    }
+    this.rows.set(sorted.map(shelf => ({shelf, books: [], reading: 0})));
+    this.isLoading.set(false);
+    forkJoin(sorted.map(s => this.shelfService.getSeriesInShelf(s.id).pipe(catchError(() => of([] as Series[])))))
+      .subscribe(lists => {
+        this.rows.set(sorted.map((shelf, i) => ({
+          shelf,
+          books: lists[i],
+          reading: lists[i].filter(b => b.pagesRead > 0 && b.pagesRead < b.pages).length,
+        })));
+      });
   }
 
   createShelf() {
-    if (!this.newShelfTitle.trim()) return;
-    this.shelfService.createShelf(this.newShelfTitle.trim()).subscribe(shelves => {
-      this.shelves.set(shelves);
+    const title = this.newShelfTitle.trim();
+    if (!title) return;
+    this.shelfService.createShelf(title).subscribe(shelves => {
       this.newShelfTitle = '';
-      this.showCreateForm = false;
+      this.creating.set(false);
+      const created = shelves.find(s => s.title === title);
+      if (created) {
+        this.router.navigate(['/shelves', created.id], {queryParams: {add: 1}});
+      } else {
+        this.loadPreviews(shelves);
+      }
     });
   }
 
-  deleteShelf(event: MouseEvent, shelf: Shelf) {
-    event.stopPropagation();
-    if (!confirm(`Delete shelf "${shelf.title}"? Books won't be deleted.`)) return;
-    this.shelfService.deleteShelf(shelf.id).subscribe(() => {
-      this.shelves.update(s => s.filter(x => x.id !== shelf.id));
-    });
+  cancelCreate() {
+    this.newShelfTitle = '';
+    this.creating.set(false);
   }
 
   onDragOver(event: DragEvent) {
@@ -87,6 +119,7 @@ export class AllShelvesComponent implements OnInit {
   onFileSelected(event: Event) {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
+    input.value = '';
     if (file) this.prepareUpload(file);
   }
 
@@ -123,9 +156,5 @@ export class AllShelvesComponent implements OnInit {
     this.uploadFile = null;
     this.uploadTitle = '';
     this.uploadMessage.set('');
-  }
-
-  trackById(_: number, shelf: Shelf) {
-    return shelf.id;
   }
 }

@@ -1,91 +1,94 @@
-<div class="main-container container-fluid">
-  <app-side-nav-companion-bar [hasFilter]="false">
-    <h4 title>Shelves</h4>
-    <h5 subtitle>{{ shelves().length }} shelf{{ shelves().length !== 1 ? 'ves' : '' }}</h5>
-  </app-side-nav-companion-bar>
+<div class="page" (dragover)="onDragOver($event)" (dragleave)="onDragLeave()" (drop)="onDrop($event)" [class.drag-over]="dragOver">
 
-  <!-- Upload drop zone -->
-  <div class="upload-zone"
-       [class.drag-over]="dragOver"
-       (dragover)="onDragOver($event)"
-       (dragleave)="onDragLeave()"
-       (drop)="onDrop($event)"
-       (click)="fileInput.click()">
-    <i class="fa fa-cloud-upload-alt"></i>
-    <span>Drop a book here to upload (EPUB, PDF)</span>
-    <input #fileInput type="file" accept=".epub,.pdf,.cbz,.cbr" style="display:none" (change)="onFileSelected($event)" />
-  </div>
-
-  <!-- Create shelf button -->
-  <div class="shelf-actions">
-    @if (!showCreateForm) {
-      <button class="btn btn-primary btn-sm" (click)="showCreateForm = true">
-        <i class="fa fa-plus me-1"></i>New Shelf
-      </button>
-    } @else {
-      <div class="create-form d-flex gap-2 align-items-center">
-        <input class="form-control form-control-sm" [(ngModel)]="newShelfTitle"
-               placeholder="Shelf name" (keyup.enter)="createShelf()" autofocus />
-        <button class="btn btn-primary btn-sm" (click)="createShelf()">Create</button>
-        <button class="btn btn-outline-secondary btn-sm" (click)="showCreateForm = false; newShelfTitle = ''">Cancel</button>
-      </div>
+  <header class="head">
+    <div>
+      <h1>Shelves</h1>
+      <p class="read-label">{{ rows().length }} shelves · {{ totalBooks() }} books</p>
+    </div>
+    @if (!creating()) {
+      <button class="btn btn-primary" type="button" (click)="creating.set(true)"><i class="fa fa-plus me-2" aria-hidden="true"></i>New shelf</button>
     }
-  </div>
+  </header>
 
-  <!-- Loading -->
-  @if (isLoading()) {
-    <div class="text-center py-5"><i class="fa fa-spinner fa-spin fa-2x"></i></div>
-  }
-
-  <!-- Shelf grid -->
-  @if (!isLoading() && shelves().length === 0) {
-    <div class="empty-state text-center py-5">
-      <i class="fa fa-layer-group fa-3x mb-3 text-muted"></i>
-      <p class="text-muted">No shelves yet. Create one to organize your books.</p>
+  @if (creating()) {
+    <div class="create read-card">
+      <label class="read-label" for="new-shelf">Name the shelf</label>
+      <div class="create-row">
+        <input id="new-shelf" class="form-control" [(ngModel)]="newShelfTitle" placeholder="e.g. Typography"
+               (keyup.enter)="createShelf()" (keyup.escape)="cancelCreate()" autofocus />
+        <button class="btn btn-primary" type="button" (click)="createShelf()" [disabled]="!newShelfTitle.trim()">Create</button>
+        <button class="btn btn-secondary" type="button" (click)="cancelCreate()">Cancel</button>
+      </div>
     </div>
   }
 
-  <div class="shelves-grid">
-    @for (shelf of shelves(); track shelf.id) {
-      <div class="shelf-card" (click)="openShelf(shelf)">
-        <div class="shelf-cover">
-          @if (shelf.coverImage) {
-            <img [src]="imageService.getCollectionCoverImage(shelf.id)" [alt]="shelf.title" />
-          } @else {
-            <div class="shelf-cover-placeholder">
-              <i class="fa fa-layer-group"></i>
-            </div>
-          }
-        </div>
-        <div class="shelf-info">
-          <div class="shelf-title">{{ shelf.title }}</div>
-          <div class="shelf-count text-muted">{{ shelf.itemCount }} book{{ shelf.itemCount !== 1 ? 's' : '' }}</div>
-        </div>
-        <button class="btn btn-sm btn-outline-danger shelf-delete"
-                (click)="deleteShelf($event, shelf)"
-                title="Delete shelf">
-          <i class="fa fa-trash"></i>
-        </button>
-      </div>
+  @if (rows().length > 6) {
+    <div class="find">
+      <i class="fa fa-magnifying-glass" aria-hidden="true"></i>
+      <input class="form-control" type="search" placeholder="Find a shelf" [ngModel]="filter()" (ngModelChange)="filter.set($event)" aria-label="Find a shelf" />
+    </div>
+  }
+
+  @if (isLoading()) {
+    <div class="text-center py-5"><span class="spinner-border spinner-border-sm" role="status" aria-label="Loading"></span></div>
+  } @else if (rows().length === 0) {
+    <div class="empty read-card">
+      <h2>No shelves yet</h2>
+      <p>A shelf is a list of books you pick: a topic, a project, a "next up" pile. Make one, then add books to it.</p>
+      <button class="btn btn-primary" type="button" (click)="creating.set(true)">Make your first shelf</button>
+    </div>
+  }
+
+  <ul class="shelves">
+    @for (row of visibleRows(); track row.shelf.id) {
+      <li>
+        <a class="shelf dark-exempt" [routerLink]="['/shelves', row.shelf.id]">
+          <div class="spines" aria-hidden="true">
+            @for (b of row.books.slice(0, 4); track b.id) {
+              <img [src]="imageService.getSeriesCoverImage(b.id)" alt="" loading="lazy" />
+            } @empty {
+              <span class="spine-empty"></span>
+            }
+          </div>
+          <div class="info">
+            <span class="title">{{ row.shelf.title }}</span>
+            <span class="meta">
+              {{ row.shelf.itemCount }} {{ row.shelf.itemCount === 1 ? 'book' : 'books' }}
+              @if (row.reading > 0) { <span class="dot">·</span> <span class="reading">{{ row.reading }} reading</span> }
+            </span>
+          </div>
+          <i class="fa fa-chevron-right go" aria-hidden="true"></i>
+        </a>
+      </li>
     }
+  </ul>
+
+  @if (filter() && visibleRows().length === 0) {
+    <p class="none">No shelf called "{{ filter() }}".</p>
+  }
+
+  <!-- Upload: secondary, at the bottom -->
+  <div class="upload">
+    <button class="btn btn-secondary" type="button" (click)="fileInput.click()"><i class="fa fa-arrow-up-from-bracket me-2" aria-hidden="true"></i>Add a book file</button>
+    <span class="read-label">EPUB or PDF · or drop a file anywhere on this page</span>
+    <input #fileInput type="file" accept=".epub,.pdf,.cbz,.cbr" hidden (change)="onFileSelected($event)" />
   </div>
 
-  <!-- Upload modal -->
   @if (showUploadModal) {
-    <div class="modal-backdrop" (click)="cancelUpload()"></div>
-    <div class="upload-modal">
-      <h5>Upload Book</h5>
-      <p class="text-muted mb-2">File: <strong>{{ uploadFile?.name }}</strong></p>
-      <label class="form-label">Series / Book title</label>
-      <input class="form-control mb-3" [(ngModel)]="uploadTitle" placeholder="Title shown in library" />
+    <div class="backdrop" (click)="cancelUpload()"></div>
+    <div class="upload-modal read-card" role="dialog" aria-label="Upload book">
+      <h2>Add a book</h2>
+      <p class="read-label mb-3">{{ uploadFile?.name }}</p>
+      <label class="form-label" for="upload-title">Title in the library</label>
+      <input id="upload-title" class="form-control mb-3" [(ngModel)]="uploadTitle" />
       @if (uploadMessage()) {
         <div class="alert alert-info">{{ uploadMessage() }}</div>
       }
       <div class="d-flex gap-2">
-        <button class="btn btn-primary" (click)="confirmUpload()" [disabled]="isUploading()">
-          @if (isUploading()) { <i class="fa fa-spinner fa-spin me-1"></i> } Upload
+        <button class="btn btn-primary" type="button" (click)="confirmUpload()" [disabled]="isUploading()">
+          @if (isUploading()) { <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span> } Upload
         </button>
-        <button class="btn btn-outline-secondary" (click)="cancelUpload()" [disabled]="isUploading()">Cancel</button>
+        <button class="btn btn-secondary" type="button" (click)="cancelUpload()" [disabled]="isUploading()">Cancel</button>
       </div>
     </div>
   }

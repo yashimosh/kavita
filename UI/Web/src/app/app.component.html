@@ -37,4 +37,7 @@
       </div>
     </div>
 
+  @if (currentUser && navService.navbarVisibleSignal() && breakpointService.isMobileOrBelow()) {
+    <app-read-tabbar />
+  }
 </div>

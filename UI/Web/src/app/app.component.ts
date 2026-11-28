@@ -1,3 +1,4 @@
+import {ReadTabbarComponent} from './nav/_components/read-tabbar/read-tabbar.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -33,7 +34,7 @@ import {BreakpointService} from "./_services/breakpoint.service";
     selector: 'app-root',
     templateUrl: './app.component.html',
     styleUrls: ['./app.component.scss'],
-    imports: [NgClass, SideNavComponent, RouterOutlet, AsyncPipe, NavHeaderComponent, PreferenceNavComponent],
+    imports: [NgClass, SideNavComponent, RouterOutlet, AsyncPipe, NavHeaderComponent, PreferenceNavComponent, ReadTabbarComponent],
     changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class AppComponent implements OnInit {
@@ -50,7 +51,7 @@ export class AppComponent implements OnInit {
   private readonly document = inject(DOCUMENT);
   private readonly translocoService = inject(TranslocoService);
   private readonly versionService = inject(VersionService); // Needs to be injected to run background job
-  private readonly breakpointService = inject(BreakpointService); // Needs to be injected to run background job
+  protected readonly breakpointService = inject(BreakpointService); // Needs to be injected to run background job
   private readonly licenseService = inject(LicenseService);
   private readonly localizationService = inject(LocalizationService);
   private readonly ngbCanvasConfig = inject(NgbOffcanvasConfig);
