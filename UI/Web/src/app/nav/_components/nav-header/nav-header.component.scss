@@ -167,7 +167,7 @@
     font-size: 0.8125rem; color: var(--read-sub); text-decoration: none; white-space: nowrap;
     i { font-size: 0.8rem; }
     &:hover { color: var(--read-fg); }
-    &.is-on { background: var(--read-fg); color: var(--read-ink); }
+    &.is-on { background: var(--read-fg); color: var(--read-bg); }
   }
 }
 .navbar-nav .nav-item.search { max-width: 26rem; }

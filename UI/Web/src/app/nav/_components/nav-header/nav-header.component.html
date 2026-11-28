@@ -234,6 +234,7 @@
                 <a ngbDropdownItem [routerLink]="profileLink()" [fragment]="'stats-tab'">{{t('my-profile')}}</a>
                 <a ngbDropdownItem href="javascript:void(0);" (click)="triggerUpload()">Add a book</a>
                 <a ngbDropdownItem routerLink="/settings" [fragment]="SettingsTabId.Preferences">{{t('settings')}}</a>
+                <button ngbDropdownItem type="button" (click)="scheme.cycle()">Appearance: {{ schemeLabel() }}</button>
                 @for (navItem of navService.navItems; track $index) {
                   @if (navItem.routerLink) {
                     <a ngbDropdownItem [routerLink]="navItem.routerLink" [fragment]="navItem.fragment">{{t(navItem.transLocoKey)}}</a>

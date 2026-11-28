@@ -1,3 +1,4 @@
+import {ReadSchemeService} from "./_services/read-scheme.service";
 import {ReadTabbarComponent} from './nav/_components/read-tabbar/read-tabbar.component';
 import {
   ChangeDetectionStrategy,
@@ -48,6 +49,7 @@ export class AppComponent implements OnInit {
   private readonly ngbModal = inject(NgbModal);
   private readonly router = inject(Router);
   private readonly themeService = inject(ThemeService);
+  private readonly readScheme = inject(ReadSchemeService); // applies light/dark on start
   private readonly document = inject(DOCUMENT);
   private readonly translocoService = inject(TranslocoService);
   private readonly versionService = inject(VersionService); // Needs to be injected to run background job

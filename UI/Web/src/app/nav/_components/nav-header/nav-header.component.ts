@@ -1,3 +1,4 @@
+import {ReadSchemeService} from '../../../_services/read-scheme.service';
 import {ReadNowService} from '../../../_services/read-now.service';
 import {DOCUMENT} from '@angular/common';
 import {
@@ -74,6 +75,8 @@ export class NavHeaderComponent {
   protected readonly imageService = inject(ImageService);
   protected readonly breakpointService = inject(BreakpointService);
   protected readonly readNow = inject(ReadNowService);
+  protected readonly scheme = inject(ReadSchemeService);
+  protected readonly schemeLabel = computed(() => ({system: 'Follow device', light: 'Light', dark: 'Dark'})[this.scheme.choice()]);
   protected readonly modalService = inject(ModalService);
   protected readonly metadataService = inject(MetadataService);
   private readonly annotationService = inject(AnnotationService);

@@ -1,0 +1,202 @@
+// read. — light mode. Active when <html> has the class "read-light" (set by ReadSchemeService:
+// System / Light / Dark, remembered per browser). Overrides dark.scss + read.scss.
+// Yellow stays the loud surface (cards, buttons); on white it is never used for text, so
+// --primary-color (links, active marks) turns to ink here.
+
+:root.read-light, :root.read-light .default {
+  --read-bg: #EDEDEB;
+  --read-card: #FFFFFF;
+  --read-card-2: #F6F6F4;
+  --read-chip: #E6E6E3;
+  --read-line: #D6D6D3;
+  --read-fg: #0A0A0A;
+  --read-sub: #686868;
+  --read-grain-opacity: .3;
+
+  --color-scheme: light;
+  --theme-color: #EDEDEB;
+
+  --elevation-layer0: rgba(0,0,0,0);
+  --elevation-layer1: rgba(0,0,0,0.03);
+  --elevation-layer2: rgba(0,0,0,0.04);
+  --elevation-layer3: rgba(0,0,0,0.05);
+  --elevation-layer4: rgba(0,0,0,0.06);
+  --elevation-layer5: rgba(0,0,0,0.07);
+  --elevation-layer6: rgba(0,0,0,0.08);
+  --elevation-layer7: rgba(0,0,0,0.09);
+  --elevation-layer8: rgba(0,0,0,0.10);
+  --elevation-layer9: rgba(0,0,0,0.11);
+  --elevation-layer10: rgba(0,0,0,0.45);
+  --elevation-layer0-dark: rgba(0,0,0,0);
+  --elevation-layer1-dark: rgba(0,0,0,0.03);
+  --elevation-layer2-dark: rgba(0,0,0,0.04);
+  --elevation-layer3-dark: rgba(0,0,0,0.05);
+  --elevation-layer4-dark: rgba(0,0,0,0.06);
+  --elevation-layer5-dark: rgba(0,0,0,0.07);
+  --elevation-layer6-dark: rgba(0,0,0,0.08);
+  --elevation-layer7-dark: rgba(0,0,0,0.09);
+  --elevation-layer8-dark: rgba(0,0,0,0.10);
+  --elevation-layer9-dark: rgba(0,0,0,0.11);
+  --elevation-layer10-dark: rgba(0,0,0,0.2);
+  --elevation-layer11-dark: rgba(0,0,0,0.4);
+  --elevation-layer0-dark-solid: #EDEDEB;
+  --elevation-layer1-dark-solid: #FFFFFF;
+  --elevation-layer2-dark-solid: #F6F6F4;
+  --elevation-layer3-dark-solid: #EEEEEC;
+  --elevation-layer4-dark-solid: #E9E9E6;
+  --elevation-layer5-dark-solid: #E4E4E1;
+  --elevation-layer6-dark-solid: #E0E0DD;
+  --elevation-layer7-dark-solid: #DBDBD8;
+  --elevation-layer8-dark-solid: #D6D6D3;
+  --elevation-layer9-dark-solid: #D1D1CE;
+
+  --primary-color: var(--read-ink);
+  --primary-color-dark-shade: #2A2A2A;
+  --primary-color-darker-shade: #3A3A3A;
+  --primary-color-darkest-shade: #4A4A4A;
+  --body-text-color: var(--read-fg);
+  --text-muted-color: var(--read-sub);
+  --btn-icon-filter: none;
+  --primary-color-scrollbar: rgba(0,0,0,0.3);
+  --bs-body-bg: var(--read-bg);
+
+  --setting-header-text-color: #2A2A2A;
+  --setting-break-color: rgba(0,0,0,0.12);
+  --table-header-bg-color: rgba(0,0,0,.04);
+  --table-header-text-color: rgba(0,0,0,.85);
+  --table-body-bg-color: transparent;
+  --table-body-text-color: rgba(0,0,0,.85);
+
+  --navbar-bg-color: var(--read-bg);
+  --navbar-text-color: var(--read-fg);
+  --navbar-fa-icon-color: var(--read-fg);
+  --navbar-btn-hover-outline-color: rgba(0,0,0,.6);
+  --nav-header-text-color: var(--read-fg);
+  --nav-header-bg-color: var(--read-bg);
+  --searchbar-bg-color: var(--read-card);
+
+  --input-bg-color: var(--read-card);
+  --input-bg-readonly-color: var(--read-card-2);
+  --input-text-color: var(--read-fg);
+  --input-placeholder-color: #8A8A8A;
+  --input-border-color: var(--read-line);
+  --input-focused-border-color: var(--read-ink);
+  --input-focus-boxshadow-color: rgba(10,10,10,.18);
+  --btn-focus-boxshadow-color: rgba(10,10,10,.25);
+  --btn-fa-icon-color: var(--read-fg);
+  --btn-disabled-bg-color: var(--read-chip);
+  --btn-disabled-text-color: #8A8A8A;
+  --btn-disabled-border-color: var(--read-chip);
+  --btn-actions-hover-bg: rgba(0,0,0,.07);
+
+  --btn-outline-primary-text-color: var(--read-ink);
+  --btn-primary-text-text-color: var(--read-ink);
+  --btn-primary-text-hover-color: #3A3A3A;
+  --btn-secondary-text-color: var(--read-fg);
+  --btn-secondary-bg-color: var(--read-chip);
+  --btn-secondary-border-color: var(--read-chip);
+  --btn-outline-secondary-text-color: var(--read-fg);
+  --btn-secondary-text-text-color: #4A4A4A;
+  --btn-secondary-text-hover-color: var(--read-fg);
+  --btn-alt-bg-color: var(--read-chip);
+  --btn-alt-border-color: var(--read-chip);
+  --btn-alt-hover-bg-color: var(--read-line);
+  --btn-alt-focus-bg-color: var(--read-line);
+  --btn-alt-focus-boxshadow-color: rgba(10,10,10,.25);
+  --btn-outline-warning-text-color: #8A6100;
+  --btn-warning-text-text-color: #8A6100;
+
+  --nav-tab-text-color: var(--read-sub);
+  --nav-tab-active-text-color: var(--read-fg);
+  --nav-tab-hover-text-color: var(--read-fg);
+  --nav-link-active-text-color: var(--read-white);
+  --nav-link-bg-color: var(--read-ink);
+
+  --modal-bg-color: var(--read-card);
+  --modal-footer-bg-color: var(--read-card);
+  --modal-footer-border-top-color: var(--read-line);
+  --modal-body-bg-color: var(--read-card);
+
+  --alert-text-color: #5A4300;
+  --checkbox-checked-bg-color: var(--read-ink);
+  --checkbox-border-color: #8A8A8A;
+  --checkbox-focus-border-color: var(--read-ink);
+  --checkbox-focus-boxshadow-color: rgba(10,10,10,.2);
+  --radio-accent-color: var(--read-ink);
+  --radio-hover-accent-color: var(--read-ink);
+  --radio-focus-boxshadow-color: rgba(10,10,10,.2);
+
+  --tagbadge-border-color: var(--read-line);
+  --tagbadge-filled-border-color: var(--read-line);
+  --tagbadge-pill-hover-bg-color: var(--read-card-2);
+  --label-card-label-color: var(--read-sub);
+  --label-card-value-muted-color: rgba(0,0,0,.35);
+  --file-path-color: rgba(0,0,0,.6);
+
+  --side-nav-mobile-box-shadow: 0.1875rem 0 0.3125rem 10em rgb(0 0 0 / 20%);
+  --side-nav-item-active-color: var(--read-ink);
+  --side-nav-item-active-text-color: var(--read-fg);
+  --side-nav-item-closed-hover-color: var(--read-fg);
+  --side-nav-overlay-color: rgba(0,0,0,.25);
+  --pref-side-nav-header-text-color: #4A4A4A;
+
+  --list-group-hover-text-color: var(--read-fg);
+  --list-group-item-text-color: var(--read-fg);
+
+  --popover-body-text-color: var(--read-fg);
+  --pagination-active-link-text-color: var(--read-white);
+  --pagination-active-link-bg-color: var(--read-ink);
+  --pagination-active-link-border-color: var(--read-ink);
+  --pagination-link-text-color: var(--read-fg);
+  --pagination-link-hover-color: var(--read-ink);
+  --dropdown-item-text-color: var(--read-fg);
+  --dropdown-item-hover-text-color: var(--read-fg);
+  --dropdown-overlay-color: rgba(0,0,0,.04);
+
+  --accordion-border-hover-color: rgba(0,0,0,.25);
+  --ratingstar-color: var(--read-fg);
+  --rating-star-color: #C9A800;
+  --ratingstar-star-filled: #C9A800;
+  --ratingstar-star-empty: #C9C9C6;
+
+  --card-overlay-hover-bg-color: rgba(255,255,255,.35);
+  --card-download-indicator-active-color: var(--read-ink);
+  --card-download-indicator-completed-color: var(--read-ink);
+
+  --slider-text-color: var(--read-fg);
+  --drawer-text-color: var(--read-fg);
+  --event-widget-text-color: var(--read-fg);
+  --event-widget-item-border-color: var(--read-line);
+  --event-widget-border-color: var(--read-line);
+  --bulk-selection-text-color: var(--read-white);
+
+  --login-input-color: var(--read-fg);
+  --login-input-placeholder-color: #6E6E6E;
+  --login-input-box-shadow-focus: 0 0 0 0.0625rem var(--read-ink);
+  --login-forgot-password-color: var(--read-ink);
+  --login-background-color: var(--read-bg);
+
+  --detail-title-color: var(--read-fg);
+  --input-hint-border-color: #8A8A8A;
+  --input-hint-text-color: #4A4A4A;
+  --tooltip-outline-color: var(--read-ink);
+  --offwhite-text-color: #5C6573;
+  --white-text-color: var(--read-fg);
+  --accent-text-color: #4A4A4A;
+  --breadcrumb-item-text-color: var(--read-fg);
+  --match-confidence-chip-strong-color: var(--read-ink);
+  --media-format-pill-book-color: #8A7A00;
+  --review-spoiler-text-color: var(--read-ink);
+  --carousel-header-text-color: var(--read-fg);
+  --carousel-btn-color: var(--read-fg);
+}
+
+// Bootstrap reads these for its own components
+:root.read-light {
+  color-scheme: light;
+  --bs-body-color: var(--read-fg);
+  --bs-border-color: var(--read-line);
+  --bs-secondary-color: var(--read-sub);
+  --bs-tertiary-bg: var(--read-card-2);
+  --bs-emphasis-color: var(--read-fg);
+}
