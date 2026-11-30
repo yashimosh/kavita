@@ -234,6 +234,42 @@ export class BookReaderComponent implements OnInit, AfterViewInit, OnDestroy {
    */
   pageNum = signal<number>(0);
   drawingActive = signal<boolean>(false);
+  /** read.: the "more" menu in the top bar */
+  moreOpen = signal(false);
+  /** read.: chapters from the table of contents, with the book page each starts on */
+  private tocChapters = signal<{title: string; section: number}[]>([]);
+  private chapterStarts = computed(() => {
+    const first = this.bookService.sectionFirstPages();
+    return this.tocChapters()
+      .map(c => ({title: c.title, page: first[c.section] ?? 0}))
+      .filter(c => c.page > 0)
+      .sort((a, b) => a.page - b.page);
+  });
+  /** Title of the chapter on screen */
+  currentChapterTitle = computed(() => {
+    const page = this.visibleBookPages()[0];
+    let title = '';
+    for (const c of this.chapterStarts()) { if (c.page <= page) title = c.title; else break; }
+    return title;
+  });
+  /** Minutes to the start of the next chapter (230 words a minute, 300 words a page) */
+  minutesToChapterEnd = computed(() => {
+    const [, last] = this.visibleBookPages();
+    const next = this.chapterStarts().find(c => c.page > last);
+    if (!next) return null;
+    return Math.max(1, Math.round((next.page - last) * WORDS_PER_PAGE / 230));
+  });
+  /** Minutes to the end of the book (used on the last chapter) */
+  minutesToBookEnd = computed(() => {
+    const [, last] = this.visibleBookPages();
+    return Math.max(0, Math.round((this.totalBookPages() - last) * WORDS_PER_PAGE / 230));
+  });
+  /** Chapter starts as % positions on the progress line */
+  chapterMarks = computed(() => {
+    const total = this.totalBookPages();
+    if (total <= 1) return [] as number[];
+    return this.chapterStarts().map(c => 100 * (c.page - 1) / total).filter(x => x > 0.5 && x < 99.5);
+  });
   /**
    * Max Pages
    */
@@ -1074,6 +1110,10 @@ export class BookReaderComponent implements OnInit, AfterViewInit, OnDestroy {
     this.loadImageBookmarks();
 
 
+    this.bookService.getBookChapters(this.chapterId).subscribe({
+      next: items => this.tocChapters.set((items || []).filter(i => i.title?.trim()).map(i => ({title: i.title.trim(), section: i.page}))),
+      error: () => this.tocChapters.set([]),
+    });
     this.bookService.getBookInfo(this.chapterId, true).subscribe(async (info) => {
       if (this.readingListMode && info.seriesFormat !== MangaFormat.EPUB) {
         // Redirect to the manga reader.
@@ -1222,6 +1262,15 @@ export class BookReaderComponent implements OnInit, AfterViewInit, OnDestroy {
       this.scrollService.scrollToX(event.deltaY + this.reader().nativeElement.scrollLeft, this.reader().nativeElement);
     }
 }
+
+  /** read.: tap on the progress line jumps to that place in the book */
+  jumpToFraction(e: MouseEvent) {
+    const el = e.currentTarget as HTMLElement;
+    const rect = el.getBoundingClientRect();
+    const fraction = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    const page = Math.min(this.totalBookPages(), Math.max(1, Math.round(fraction * this.totalBookPages())));
+    this.goToBookPage(page);
+  }
 
   closeReader() {
     this.readerService.closeShortCutModal();
