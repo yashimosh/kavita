@@ -1,80 +1,84 @@
 @if (readingProfile !== null) {
   <ng-container *transloco="let t; prefix: 'reader-settings'">
-    <form [formGroup]="settingsForm">
-      <div ngbAccordion [closeOthers]="false" #acc="ngbAccordion">
-        <div ngbAccordionItem id="general-panel" title="General Settings" [collapsed]="false">
-          <h2 class="accordion-header" ngbAccordionHeader>
-            <button ngbAccordionButton class="accordion-button" type="button" [attr.aria-expanded]="acc.isExpanded('general-panel')" aria-controls="collapseOne">
-              {{t('general-settings-title')}}
-              <i class="fas fa-chevron-up" aria-hidden="true"></i>
-            </button>
-          </h2>
-          <div ngbAccordionCollapse>
-            <div ngbAccordionBody>
-              <ng-template>
-                <div class="control-container" >
-                  <div class="controls">
-                    <div class="mb-3">
-                      <label for="library-type" class="form-label">{{t('font-family-label')}}</label>
-                      <select class="form-select" id="library-type" formControlName="bookReaderFontFamily">
-                        @for(opt of epubFonts(); track opt.id) {
-                          <option [value]="opt.family">{{opt | epubFontTitle}}</option>
-                        }
-                      </select>
-                    </div>
-                  </div>
-                  <div class="row g-0 controls">
-                    <label for="fontsize" class="form-label col-6">{{t('font-size-label')}}</label>
-                    <span class="col-6 float-end" style="display: inline-flex;">
-                            <i class="fa-solid fa-font" style="font-size: 0.75rem;"></i>
-                            <input type="range" class="form-range ms-2 me-2" id="fontsize"
-                                   min="50" max="300" step="10" formControlName="bookReaderFontSize"
-                                   [ngbTooltip]="pageStyles()['font-size']">
-                            <i class="fa-solid fa-font" style="font-size: 1.5rem;"></i>
-                        </span>
-                  </div>
+    <form [formGroup]="settingsForm" class="rs">
+      @let size = settingsForm.get('bookReaderFontSize')?.value ?? 100;
+      @let spacing = settingsForm.get('bookReaderLineSpacing')?.value ?? 150;
+      @let margin = settingsForm.get('bookReaderMargin')?.value ?? 15;
 
-                  <div class="row g-0 controls">
-                    <label for="linespacing" class="form-label col-6">{{t('line-spacing-label')}}</label>
-                    <span class="col-6 float-end" style="display: inline-flex;">
-                      {{t('line-spacing-min-label')}}
-                      <input type="range" class="form-range ms-2 me-2" id="linespacing"
-                             min="100" max="200" step="10" formControlName="bookReaderLineSpacing"
-                             [ngbTooltip]="pageStyles()['line-height']">
-                      {{t('line-spacing-max-label')}}
-                        </span>
-                  </div>
-
-                  <div class="row g-0 controls">
-                    <label for="margin" class="form-label col-6">{{t('margin-label')}}</label>
-                    <span class="col-6 float-end" style="display: inline-flex;">
-                            <i class="fa-solid fa-outdent"></i>
-                            <input type="range" class="form-range ms-2 me-2" id="margin" min="0" max="30" step="5" formControlName="bookReaderMargin" [ngbTooltip]="settingsForm.get('bookReaderMargin')?.value + '%'">
-                            <i class="fa-solid fa-indent"></i>
-                        </span>
-                  </div>
-
-                  <div class="row g-0 justify-content-between mt-2">
-                    <button (click)="resetSettings()" class="btn btn-primary col">{{t('reset-to-defaults')}}</button>
-                  </div>
-                </div>
-              </ng-template>
-            </div>
-
-          </div>
-
+      <!-- Text size -->
+      <section class="rs-row">
+        <span class="rs-label">Text size</span>
+        <div class="rs-stepper">
+          <button type="button" class="rs-step" (click)="step('bookReaderFontSize', -10, 50, 300)" aria-label="Smaller text"><span class="a-small">A</span></button>
+          <span class="rs-value">{{ size }}%</span>
+          <button type="button" class="rs-step" (click)="step('bookReaderFontSize', 10, 50, 300)" aria-label="Bigger text"><span class="a-big">A</span></button>
         </div>
+      </section>
 
-        <div ngbAccordionItem id="reader-panel" [title]="t('general-settings-title')" [collapsed]="false">
-          <h2 class="accordion-header" ngbAccordionHeader>
-            <button class="accordion-button" ngbAccordionButton type="button" [attr.aria-expanded]="acc.isExpanded('reader-panel')" aria-controls="collapseOne">
-              {{t('reader-settings-title')}}
-              <i class="fas fa-chevron-up" aria-hidden="true"></i>
+      <!-- Page colour -->
+      <section class="rs-block">
+        <span class="rs-label">Page</span>
+        <div class="rs-themes">
+          @for(theme of themes; track theme.name) {
+            <button type="button" class="rs-theme" [class.is-on]="activeTheme()?.name === theme.name" (click)="setTheme(theme.name)"
+                    [attr.aria-pressed]="activeTheme()?.name === theme.name">
+              <span class="rs-swatch" [ngStyle]="{'background-color': theme.colorHash}">Aa</span>
+              <span class="rs-theme-name">{{t(theme.translationKey)}}</span>
             </button>
-          </h2>
-          <div ngbAccordionCollapse>
-            <div ngbAccordionBody>
-              <ng-template>
+          }
+        </div>
+      </section>
+
+      <!-- Font -->
+      <section class="rs-row">
+        <label for="rs-font" class="rs-label">Font</label>
+        <select class="form-select form-select-sm rs-font" id="rs-font" formControlName="bookReaderFontFamily">
+          @for(opt of epubFonts(); track opt.id) {
+            <option [value]="opt.family">{{opt | epubFontTitle}}</option>
+          }
+        </select>
+      </section>
+
+      <!-- Line spacing -->
+      <section class="rs-block">
+        <span class="rs-label">Line spacing</span>
+        <div class="rs-seg" role="group" aria-label="Line spacing">
+          <button type="button" [class.is-on]="spacing <= 130" (click)="setValue('bookReaderLineSpacing', 120)">Tight</button>
+          <button type="button" [class.is-on]="spacing > 130 && spacing < 170" (click)="setValue('bookReaderLineSpacing', 150)">Normal</button>
+          <button type="button" [class.is-on]="spacing >= 170" (click)="setValue('bookReaderLineSpacing', 180)">Loose</button>
+        </div>
+      </section>
+
+      <!-- Margins -->
+      <section class="rs-block">
+        <span class="rs-label">Margins</span>
+        <div class="rs-seg" role="group" aria-label="Margins">
+          <button type="button" [class.is-on]="margin <= 5" (click)="setValue('bookReaderMargin', 5)">Narrow</button>
+          <button type="button" [class.is-on]="margin > 5 && margin < 20" (click)="setValue('bookReaderMargin', 15)">Medium</button>
+          <button type="button" [class.is-on]="margin >= 20" (click)="setValue('bookReaderMargin', 25)">Wide</button>
+        </div>
+      </section>
+
+      <!-- Layout -->
+      <section class="rs-block">
+        <span class="rs-label">Layout</span>
+        <div class="rs-seg" role="group" [attr.aria-label]="t('layout-mode-label')">
+          <input type="radio" formControlName="bookReaderLayoutMode" [value]="BookPageLayoutMode.Default" class="btn-check" id="layout-mode-default" autocomplete="off">
+          <label for="layout-mode-default">Scroll</label>
+          <input type="radio" formControlName="bookReaderLayoutMode" [value]="BookPageLayoutMode.Column1" class="btn-check" id="layout-mode-col1" autocomplete="off">
+          <label for="layout-mode-col1">One page</label>
+          @if (writingStyleModel() === WritingStyle.Horizontal) {
+            <input type="radio" formControlName="bookReaderLayoutMode" [value]="BookPageLayoutMode.Column2" class="btn-check" id="layout-mode-col2" autocomplete="off">
+            <label for="layout-mode-col2">Two pages</label>
+          }
+        </div>
+      </section>
+
+      <button type="button" class="rs-reset" (click)="resetSettings()">{{t('reset-to-defaults')}}</button>
+
+      <!-- Everything else, out of the way -->
+      <details class="rs-more">
+        <summary>More options</summary>
                 <div class="controls d-flex justify-content-between align-items-center">
                   <label id="readingdirection" class="form-label">{{t('reading-direction-label')}}</label>
                   <button (click)="toggleReadingDirection()" class="btn btn-icon" aria-labelledby="readingdirection" title="{{readingDirectionModel() === ReadingDirection.LeftToRight ? t('left-to-right') : t('right-to-left')}}">
@@ -142,53 +146,6 @@
                   </button>
                 </div>
 
-                <div class="controls">
-                  <label id="layout-mode" class="form-label" style="margin-bottom:0.5rem">{{t('layout-mode-label')}}<i class="fa fa-info-circle ms-1" aria-hidden="true" placement="top" [ngbTooltip]="layoutTooltip" role="button" tabindex="1" aria-describedby="layout-help"></i></label>
-                  <ng-template #layoutTooltip><span [innerHTML]="t('layout-mode-tooltip')"></span></ng-template>
-                  <span class="visually-hidden" id="layout-help">
-                    <ng-container [ngTemplateOutlet]="layoutTooltip" />
-                  </span>
-                  <br>
-                  <div class="btn-group d-flex justify-content-center" role="group" [attr.aria-label]="t('layout-mode-label')">
-                    <input type="radio" formControlName="bookReaderLayoutMode" [value]="BookPageLayoutMode.Default" class="btn-check" id="layout-mode-default" autocomplete="off">
-                    <label class="btn btn-outline-primary" for="layout-mode-default">{{t('layout-mode-option-scroll')}}</label>
-
-                    <input type="radio" formControlName="bookReaderLayoutMode" [value]="BookPageLayoutMode.Column1" class="btn-check" id="layout-mode-col1" autocomplete="off">
-                    <label class="btn btn-outline-primary" for="layout-mode-col1">{{t('layout-mode-option-1col')}}</label>
-
-                    @if (writingStyleModel() === WritingStyle.Horizontal) {
-                      <input type="radio" formControlName="bookReaderLayoutMode" [value]="BookPageLayoutMode.Column2" class="btn-check" id="layout-mode-col2" autocomplete="off">
-                      <label class="btn btn-outline-primary" for="layout-mode-col2">{{t('layout-mode-option-2col')}}</label>
-                    }
-                  </div>
-                </div>
-              </ng-template>
-            </div>
-          </div>
-        </div>
-
-        <div ngbAccordionItem id="color-panel" [title]="t('color-theme-title')" [collapsed]="false">
-          <h2 class="accordion-header" ngbAccordionHeader>
-            <button class="accordion-button" ngbAccordionButton type="button" [attr.aria-expanded]="acc.isExpanded('color-panel')" aria-controls="collapseOne">
-              {{t('color-theme-title')}}
-              <i class="fas fa-chevron-up" aria-hidden="true"></i>
-            </button>
-          </h2>
-          <div ngbAccordionCollapse>
-            <div ngbAccordionBody>
-              <ng-template>
-                <div class="controls">
-                  @for(theme of themes; track theme.name) {
-                    <button class="btn btn-icon color" (click)="setTheme(theme.name)" [ngClass]="{'active': activeTheme()?.name === theme.name}">
-                      <div class="dot" [ngStyle]="{'background-color': theme.colorHash}"></div>
-                      {{t(theme.translationKey)}}
-                    </button>
-                  }
-                </div>
-              </ng-template>
-            </div>
-          </div>
-        </div>
 
         @let currentRP = currentReadingProfile();
         <div class="row g-0 mt-2">
@@ -206,8 +163,7 @@
         </div>
 
 
-      </div>
+      </details>
     </form>
-
   </ng-container>
 }

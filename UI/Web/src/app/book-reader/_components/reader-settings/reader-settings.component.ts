@@ -145,6 +145,23 @@ export class ReaderSettingsComponent implements OnInit {
     this.cdRef.markForCheck();
   }
 
+  /** read.: change a number setting by a step, inside its limits */
+  step(name: string, delta: number, min: number, max: number) {
+    const ctrl = this.settingsForm.get(name);
+    if (!ctrl) return;
+    const next = Math.min(max, Math.max(min, (Number(ctrl.value) || 0) + delta));
+    ctrl.setValue(next);
+    ctrl.markAsDirty();
+  }
+
+  /** read.: set a number setting to a preset */
+  setValue(name: string, value: number) {
+    const ctrl = this.settingsForm.get(name);
+    if (!ctrl) return;
+    ctrl.setValue(value);
+    ctrl.markAsDirty();
+  }
+
   resetSettings() {
     this.readerSettingsService.resetSettings();
   }

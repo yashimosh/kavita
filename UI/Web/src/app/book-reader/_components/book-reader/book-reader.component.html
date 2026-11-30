@@ -58,74 +58,59 @@
     <ng-template #topActionBar>
       @if (shouldShowMenu()) {
         <div class="reader-header">
-          <div class="action-bar top-action-bar px-2">
-            <div>
-              <button class="btn btn-secondary me-2" (click)="toggleDrawer()">
-                <i class="fa fa-bars" aria-hidden="true"></i>
+          <div class="action-bar top-action-bar rd-top">
+            <div class="rd-left">
+              <button class="btn btn-icon rd-btn" (click)="closeReader()" title="Close book" aria-label="Close book">
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
               </button>
-            </div>
-
-            <div class="text-center center-group">
-              @if (isLoading()) {
-                <div class="spinner-border spinner-border-sm text-primary" style="border-radius: 50%;" role="status">
-                  <span class="visually-hidden">{{ t('loading-book') }}</span>
-                </div>
-              } @else {
-                <div class="d-flex">
-                  @if (incognitoMode()) {
-                    <span (click)="turnOffIncognito()" role="button" [attr.aria-label]="t('incognito-mode-alt')">
-                    (<i class="fa fa-glasses" aria-hidden="true"></i><span class="visually-hidden">{{ t('incognito-mode-label') }}</span>)
-                  </span>
-                  }
-                  <span class="ms-1 book-title-text" [ngbTooltip]="bookTitle() + ' - ' + authorText()">
-                  {{ bookTitle() }}
-                    @if (breakpointService.isDesktopOrAbove()) {
-                      - {{ authorText() }}
-                    }
-                </span>
-                </div>
-              }
-            </div>
-
-            <div class="d-flex align-items-center right-group">
               @if (!this.adhocPageHistory.isEmpty()) {
-                <button class="btn btn-secondary btn-icon me-1" (click)="goBack()" [title]="t('go-back')">
+                <button class="btn btn-icon rd-btn" (click)="goBack()" [title]="t('go-back')" [attr.aria-label]="t('go-back')">
                   <i class="fa fa-reply" aria-hidden="true"></i>
                 </button>
               }
+            </div>
 
-              @if (debugMode()) {
-                <button class="btn btn-secondary btn-icon me-1" (click)="logSelectedElement()">
-                  B
-                </button>
-                <button class="btn btn-secondary btn-icon me-1" (click)="debugInsertViewportView()">
-                  V
-                </button>
+            <div class="rd-center">
+              @if (isLoading()) {
+                <div class="spinner-border spinner-border-sm" style="border-radius: 50%;" role="status">
+                  <span class="visually-hidden">{{ t('loading-book') }}</span>
+                </div>
+              } @else {
+                @if (currentChapterTitle(); as ch) { <span class="rd-chapter">{{ ch }}</span> }
+                <span class="rd-title book-title-text" [ngbTooltip]="bookTitle() + ' - ' + authorText()">
+                  @if (incognitoMode()) {
+                    <span class="rd-incognito" (click)="turnOffIncognito()" role="button" title="Not saving your place. Tap to save it again.">
+                      <i class="fa fa-glasses" aria-hidden="true"></i><span class="visually-hidden">{{ t('incognito-mode-label') }}</span>
+                    </span>
+                  }
+                  {{ bookTitle() }}
+                </span>
               }
+            </div>
 
-              <button class="btn btn-icon me-1" [ngbTooltip]="t('shortcuts-menu-alt')" (click)="openShortcutModal()">
-                <i class="fa-solid fa-clipboard-question" aria-hidden="true"></i>
-                <span class="visually-hidden">{{t('shortcuts-menu-alt')}}</span>
-              </button>
-
-              <button class="btn btn-secondary btn-icon me-1" (click)="viewBookmarkImages()">
-                <i class="fa-solid fa-book-bookmark" aria-hidden="true"></i>
-              </button>
-              <button class="btn btn-secondary btn-icon me-1" (click)="viewAnnotations()">
-                <i class="fa-solid fa-highlighter" aria-hidden="true"></i>
-              </button>
-              <button class="btn btn-icon me-1" [class.btn-primary]="drawingActive()" [class.btn-secondary]="!drawingActive()"
-                      (click)="toggleDrawing()" title="Draw / Annotate">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/>
-                </svg>
-              </button>
-              <button class="btn btn-secondary btn-icon me-1" (click)="viewToCDrawer()">
+            <div class="rd-right right-group">
+              @if (debugMode()) {
+                <button class="btn btn-secondary btn-icon me-1" (click)="logSelectedElement()">B</button>
+                <button class="btn btn-secondary btn-icon me-1" (click)="debugInsertViewportView()">V</button>
+              }
+              <button class="btn btn-icon rd-btn" (click)="viewToCDrawer()" title="Contents" aria-label="Contents">
                 <i class="fa-regular fa-rectangle-list" aria-hidden="true"></i>
               </button>
-              <button class="btn btn-secondary btn-icon me-1" (click)="closeReader()">
-                <i class="fa fa-times-circle" aria-hidden="true"></i>
-              </button>
+              <button class="btn btn-icon rd-btn rd-aa" (click)="toggleDrawer()" title="Text and page" aria-label="Text and page">Aa</button>
+              <div class="rd-more">
+                <button class="btn btn-icon rd-btn" (click)="moreOpen.set(!moreOpen())" [attr.aria-expanded]="moreOpen()" title="More" aria-label="More">
+                  <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
+                </button>
+                @if (moreOpen()) {
+                  <div class="rd-menu-backdrop" (click)="moreOpen.set(false)"></div>
+                  <div class="rd-menu" role="menu">
+                    <button role="menuitem" (click)="moreOpen.set(false); viewAnnotations()"><i class="fa-solid fa-highlighter" aria-hidden="true"></i>Highlights &amp; notes</button>
+                    <button role="menuitem" (click)="moreOpen.set(false); viewBookmarkImages()"><i class="fa-solid fa-bookmark" aria-hidden="true"></i>Bookmarks</button>
+                    <button role="menuitem" (click)="moreOpen.set(false); toggleDrawing()"><i class="fa-solid fa-pen" aria-hidden="true"></i>{{ drawingActive() ? 'Stop drawing' : 'Draw on page' }}</button>
+                    <button role="menuitem" (click)="moreOpen.set(false); openShortcutModal()"><i class="fa-regular fa-keyboard" aria-hidden="true"></i>Keyboard shortcuts</button>
+                  </div>
+                }
+              </div>
             </div>
           </div>
         </div>
@@ -133,66 +118,56 @@
     </ng-template>
 
     <ng-template #bottomActionBar>
-      <div class="book-progress-line" aria-hidden="true"><div class="book-progress-line-fill" [style.width.%]="bookProgress() * 100"></div></div>
-      <div class="action-bar g-0 justify-content-between align-items-center">
-
-        <div class="d-flex justify-content-start">
-          <button class="btn btn-outline-secondary btn-icon ms-sm-5"
+      @let bookPages = visibleBookPages();
+      @let total = totalBookPages();
+      <!-- Progress through the whole book; tap anywhere on it to jump there. Marks = chapter starts. -->
+      <div class="rd-scrub" role="slider" tabindex="0" [attr.aria-valuemin]="1" [attr.aria-valuemax]="total" [attr.aria-valuenow]="bookPages[0]"
+           aria-label="Position in book" (click)="jumpToFraction($event)">
+        <div class="book-progress-line" aria-hidden="true"><div class="book-progress-line-fill" [style.width.%]="bookProgress() * 100"></div></div>
+        @for (mark of chapterMarks(); track $index) {
+          <span class="rd-tick" [style.left.%]="mark" aria-hidden="true"></span>
+        }
+      </div>
+      <div class="action-bar rd-bottom">
+        <div class="rd-side">
+          <button class="btn btn-icon rd-btn rd-turn"
                   (click)="movePage(isLeftToRight ? PAGING_DIRECTION.BACKWARDS : PAGING_DIRECTION.FORWARD)"
                   [disabled]="isPrevDisabled()"
                   title="{{isLeftToRight ? t('previous') : t('next')}} Page">
-            <i class="fa {{(isLeftToRight ? IsPrevChapter : IsNextChapter) ? 'fa-angle-double-left' : 'fa-angle-left'}} {{isLeftToRight ? '' : 'next-page-highlight'}}" aria-hidden="true"></i>
+            <i class="fa fa-chevron-left {{isLeftToRight ? '' : 'next-page-highlight'}}" aria-hidden="true"></i>
           </button>
-
-          @if (!this.adhocPageHistory.isEmpty()) {
-            <button class="btn btn-outline-secondary btn-icon ms-1" (click)="goBack()" [title]="t('go-back')">
-              <i class="fa fa-reply" aria-hidden="true"></i>
-            </button>
-          }
         </div>
 
-
-        <div class="d-flex mt-2 justify-content-center">
-          @if(!isLoading()) {
-            @let bookPages = visibleBookPages();
-            <span class="me-1">
-              <a class="btn-link" style="width: 100%" href="javascript:void(0);" (click)="goToBookPage()" [title]="t('go-to-page')">
-                @if (bookPages[0] === bookPages[1]) {
-                  {{t('page-num-label', {page: bookPages[0]})}}
-                } @else {
-                  {{t('page-range-label', {from: bookPages[0], to: bookPages[1]})}}
-                }</a> {{t('of-pages-label', {total: totalBookPages()})}}
-            </span>
-
-            <div class="d-none d-sm-block">
-              <span class="dot-separator mx-1"></span>
-              {{t('completion-label', {percent: bookProgress() | percent})}}
-              @if (readingTimeLeftResource.value(); as timeLeft) {
-                <span class="dot-separator mx-1"></span>
-                <span class="time-left">
-                    <i class="fa-solid fa-clock" aria-hidden="true"></i>
-                  {{timeLeft! | readTimeLeft:true }}
-                </span>
-              }
-            </div>
+        <div class="rd-where">
+          @if (!isLoading()) {
+            <a class="btn-link" href="javascript:void(0);" (click)="goToBookPage()" [title]="t('go-to-page')">
+              @if (bookPages[0] === bookPages[1]) {
+                {{t('page-num-label', {page: bookPages[0]})}}
+              } @else {
+                {{t('page-range-label', {from: bookPages[0], to: bookPages[1]})}}
+              } {{t('of-pages-label', {total: total})}}</a>
+            @if (minutesToChapterEnd(); as m) {
+              <span class="rd-left-time">{{ m }} min left in chapter</span>
+            } @else if (minutesToBookEnd() > 0) {
+              <span class="rd-left-time">{{ minutesToBookEnd() }} min left in book</span>
+            } @else {
+              <span class="rd-left-time">End of book</span>
+            }
           }
-
           @if (debugMode()) {
             @let vp = getVirtualPage();
             <span class="ms-2">{{vp[0] * vp[2]}} / {{vp[1] * vp[2]}}</span>
           }
-
         </div>
 
-        <div class="d-flex justify-content-end">
-          <button class="btn btn-outline-secondary btn-icon me-sm-5"
+        <div class="rd-side rd-side-end">
+          <button class="btn btn-icon rd-btn rd-turn"
                   [disabled]="isNextDisabled()"
                   (click)="movePage(isLeftToRight ? PAGING_DIRECTION.FORWARD : PAGING_DIRECTION.BACKWARDS)"
                   title="{{isLeftToRight ? t('next') : t('previous')}} Page">
-            <i class="fa {{(isLeftToRight ? IsNextChapter : IsPrevChapter) ? 'fa-angle-double-right' : 'fa-angle-right'}} {{readingDirection() === ReadingDirection.LeftToRight ? 'next-page-highlight' : ''}}" aria-hidden="true"></i>
+            <i class="fa fa-chevron-right" aria-hidden="true"></i>
           </button>
         </div>
-
       </div>
     </ng-template>
   </ng-container>
