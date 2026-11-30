@@ -1,3 +1,4 @@
+import {AsyncPipe} from "@angular/common";
 import {ReadSchemeService} from '../../../_services/read-scheme.service';
 import {ReadNowService} from '../../../_services/read-now.service';
 import {DOCUMENT} from '@angular/common';
@@ -59,7 +60,7 @@ import {ToastrService} from "ngx-toastr";
   templateUrl: './nav-header.component.html',
   styleUrls: ['./nav-header.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, RouterLinkActive, GroupedTypeaheadComponent, ImageComponent,
+  imports: [AsyncPipe, RouterLink, RouterLinkActive, GroupedTypeaheadComponent, ImageComponent,
     SeriesFormatComponent, EventsWidgetComponent, NgbDropdown, NgbDropdownToggle, NgbDropdownMenu, NgbDropdownItem,
     SentenceCasePipe, TranslocoDirective, CollectionOwnerComponent, PromotedIconComponent, QuillViewComponent, ProfileIconComponent, DownloadQueueWidgetComponent]
 })

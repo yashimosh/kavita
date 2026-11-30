@@ -1,102 +1,75 @@
-<section class="today">
-  <header class="greet">
-    <div>
-      <h1 class="greet-a">{{greeting()}}{{name() ? ', ' + name() : ''}}</h1>
-      <p class="greet-b">{{greetLine()}}</p>
-    </div>
-    <div class="chips">
-      @if (streak() > 0) {
-        <span class="read-chip is-on">{{streak()}}-day streak</span>
-      }
-      <span class="read-chip is-line">{{dateLabel}}</span>
-    </div>
-  </header>
+<section class="home">
 
-  <div class="grid">
-    <!-- Today's read: the one loud card -->
-    <article class="call read-grain" #callCard>
-      <div class="call-top">
-        <span class="read-label">Today's read</span>
-      </div>
-      <h2 class="call-head">{{verdict().head}}</h2>
-      @if (now(); as n) {
-        <p class="call-sub">{{verdict().sub}}</p>
-        <div class="call-chips">
-          <span>Page {{n.page}} / {{n.totalPages}}</span>
-          <span>{{n.percent}}%</span>
-          <span>{{hours(n)}}</span>
+  @if (now(); as n) {
+    <!-- The one place to get back into your book -->
+    <article class="cont read-grain">
+      <a class="cont-cover dark-exempt" [routerLink]="['/library', n.libraryId, 'series', n.series.id]" aria-label="Book page">
+        <img [src]="n.coverUrl" alt="" />
+      </a>
+      <div class="cont-body">
+        <div class="cont-head">
+          <img class="cont-mini" [src]="n.coverUrl" alt="" />
+          <div>
+            <span class="read-label">Continue reading</span>
+            <h1 class="cont-title">{{ n.series.name }}</h1>
+            @if (n.chapterTitle) { <p class="cont-where">{{ n.chapterTitle }}</p> }
+          </div>
         </div>
-        <button class="call-book" type="button" (click)="resume()">
-          <img [src]="n.coverUrl" alt="" loading="lazy" />
-          <span class="call-book-text">
-            <span class="t">{{n.series.name}}</span>
-            <span class="m">Continue reading</span>
-          </span>
-          <span class="go" aria-hidden="true"><i class="fa-solid fa-arrow-right"></i></span>
-        </button>
-      } @else if (readNow.loaded()) {
-        <p class="call-sub">{{verdict().sub}}</p>
-        <a class="call-book dark-exempt" routerLink="/library/1">
-          <span class="call-book-text"><span class="t">Open the library</span></span>
-          <span class="go" aria-hidden="true"><i class="fa-solid fa-arrow-right"></i></span>
-        </a>
+        <dl class="cont-facts">
+          <div><dt>Page</dt><dd>{{ n.page }} / {{ n.totalPages }}</dd></div>
+          <div><dt>Done</dt><dd>{{ n.percent }}%</dd></div>
+          @if (n.minutesToChapterEnd !== null) { <div class="hide-xs"><dt>To chapter end</dt><dd>{{ n.minutesToChapterEnd }} min</dd></div> }
+          <div class="hide-xs"><dt>Book left</dt><dd>{{ hoursLeft(n.hoursLeft) }}</dd></div>
+        </dl>
+        <div class="cont-track" aria-hidden="true"><i [style.width.%]="n.percent"></i></div>
+        <button type="button" class="cont-btn" (click)="readNow.resume()">Continue reading <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
+      </div>
+    </article>
+  } @else if (readNow.loaded()) {
+    <article class="cont cont-empty read-grain">
+      <div class="cont-body">
+        <span class="read-label">Nothing open</span>
+        <h1 class="cont-title">Pick a book to start</h1>
+        <a class="cont-btn dark-exempt" routerLink="/library/1">Open the library <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+      </div>
+    </article>
+  } @else {
+    <div class="cont cont-loading" aria-hidden="true"></div>
+  }
+
+  @if (upNext().length > 0) {
+    <header class="sec"><h2>Up next</h2><span class="read-label">Books you started</span></header>
+    <ul class="books">
+      @for (s of upNext(); track s.id) {
+        @let p = percent(s);
+        <li>
+          <a class="dark-exempt" [routerLink]="['/library', s.libraryId, 'series', s.id]">
+            <span class="cover"><span class="cover-name">{{ s.name }}</span><img [src]="imageService.getSeriesCoverImage(s.id)" alt="" loading="lazy" onerror="this.style.display='none'" /></span>
+            <span class="track" aria-hidden="true"><i [style.width.%]="p"></i></span>
+            <span class="name">{{ s.name }}</span>
+          </a>
+        </li>
       }
-    </article>
+    </ul>
+  } @else if (recent().length > 0) {
+    <header class="sec"><h2>New in your library</h2><a class="read-label dark-exempt" routerLink="/library/1">All books</a></header>
+    <ul class="books">
+      @for (s of recent(); track s.id) {
+        <li>
+          <a class="dark-exempt" [routerLink]="['/library', s.libraryId, 'series', s.id]">
+            <span class="cover"><span class="cover-name">{{ s.name }}</span><img [src]="imageService.getSeriesCoverImage(s.id)" alt="" loading="lazy" onerror="this.style.display='none'" /></span>
+            <span class="name">{{ s.name }}</span>
+          </a>
+        </li>
+      }
+    </ul>
+  }
 
-    <!-- This week -->
-    <article class="read-card tile">
-      <div class="tile-top"><b>This week</b><span class="pill">pages</span></div>
-      <div class="read-num big">{{weekTotal()}}</div>
-      <div class="cols" aria-hidden="true">
-        @for (d of week(); track $index) {
-          <i [class.on]="d.pages > 0 && !d.isToday" [class.now]="d.isToday && d.pages > 0"
-             [style.height.%]="d.pages > 0 ? 8 + 92 * d.pages / weekMax() : 6"></i>
-        }
-      </div>
-      <div class="days">
-        @for (d of week(); track $index) { <span [class.is-today]="d.isToday">{{d.label}}</span> }
-      </div>
-    </article>
-
-    <!-- Today vs goal -->
-    <article class="read-card tile">
-      <div class="tile-top"><b>Today</b><button type="button" class="pill" (click)="nextGoal()" title="Change daily goal">goal {{goal()}}</button></div>
-      <div class="read-num big">{{goalPercent()}}<sup>%</sup></div>
-      <div class="goal">
-        <div class="goal-bar"><i [style.width.%]="goalPercent()"></i></div>
-        <span class="goal-text">{{todayPages()}} / {{goal()}} pages</span>
-      </div>
-      <p class="foot">
-        @if (todayPages() >= goal()) { Goal done. } @else { {{goal() - todayPages()}} more pages hits your goal. }
-      </p>
-    </article>
-
-    <!-- Reading log, last 24 h -->
-    @if (lanes().length > 0) {
-      <article class="read-card log">
-        <div class="tile-top"><b>Reading log</b><span class="read-label">Last 24 h · {{logMinutes()}} min</span></div>
-        <div class="lanes">
-          @for (lane of lanes(); track lane.name) {
-            <span class="ln">{{lane.name}}</span>
-            <div class="lane">
-              @for (s of lane.spans; track $index) { <i [class.now]="s.now" [style.left.%]="s.left" [style.width.%]="s.width"></i> }
-            </div>
-          }
-        </div>
-        <div class="ticks">@for (t of logTicks(); track $index) { <span>{{t}}</span> }</div>
-      </article>
-    }
-  </div>
+  @if (weekPages() > 0 || streak() > 0 || finished()) {
+    <p class="stats">
+      @if (weekPages() > 0) { <span><b>{{ weekPages() }}</b> pages this week</span> }
+      @if (streak() > 1) { <span><b>{{ streak() }}</b>-day streak</span> }
+      @if (finished()) { <span><b>{{ finished() }}</b> {{ finished() === 1 ? 'book' : 'books' }} finished</span> }
+    </p>
+  }
 </section>
-
-<!-- Folded call: stays at the top once the card scrolls away -->
-@if (folded() && now(); as n) {
-  <button type="button" class="fold read-grain" (click)="resume()">
-    <img [src]="n.coverUrl" alt="" />
-    <span class="fold-text">
-      <span class="t">{{verdict().head}}</span>
-      <span class="m">{{n.minutesToChapterEnd !== null ? n.minutesToChapterEnd + ' min · ' : ''}}page {{n.page}} / {{n.totalPages}}</span>
-    </span>
-    <span class="go" aria-hidden="true"><i class="fa-solid fa-arrow-right"></i></span>
-  </button>
-}

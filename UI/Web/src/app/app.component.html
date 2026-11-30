@@ -9,7 +9,9 @@
     }
     <app-nav-header />
 
-    @let sideNavVisible = navService.sideNavVisibilitySignal();
+    @let usePreferenceSideNavEarly = navService.usePreferenceSideNav$ | async;
+    <!-- read.: no side nav on reading screens; settings keeps its own section list -->
+    @let sideNavVisible = navService.sideNavVisibilitySignal() && !!usePreferenceSideNavEarly;
     @let sideNavCollapsed = navService.sideNavCollapsedSignal();
     @let usePreferenceSideNav = navService.usePreferenceSideNav$ | async;
 
