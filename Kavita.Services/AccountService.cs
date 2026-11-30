@@ -8,6 +8,7 @@ using Kavita.API.Database;
 using Kavita.API.Errors;
 using Kavita.API.Repositories;
 using Kavita.API.Services;
+using Kavita.API.Services.Plus;
 using Kavita.Common;
 using Kavita.Models;
 using Kavita.Models.Builders;
@@ -184,7 +185,7 @@ public partial class AccountService(
         }
     }
 
-    public async Task<IEnumerable<IdentityError>> UpdateRolesForUser(AppUser user, IList<string> roles,
+    public async Task<(IEnumerable<IdentityError>, bool)> UpdateRolesForUser(AppUser user, IList<string> roles,
         CancellationToken ct = default)
     {
         var existingRoles = await userManager.GetRolesAsync(user);
@@ -197,13 +198,15 @@ public partial class AccountService(
         if (existingRoles.Except(roles).Any() || roles.Except(existingRoles).Any())
         {
             var roleResult = await userManager.RemoveFromRolesAsync(user, existingRoles);
-            if (!roleResult.Succeeded) return roleResult.Errors;
+            if (!roleResult.Succeeded) return (roleResult.Errors, false);
 
             roleResult = await userManager.AddToRolesAsync(user, roles);
-            if (!roleResult.Succeeded) return roleResult.Errors;
+            if (!roleResult.Succeeded) return (roleResult.Errors, false);
+
+            return ([], true);
         }
 
-        return [];
+        return ([], false);
     }
 
     public async Task SeedUser(AppUser user, CancellationToken ct = default)
@@ -268,7 +271,7 @@ public partial class AccountService(
 
     public static void AddScrobbleProvidersToUser(AppUser user)
     {
-        foreach (var provider in ScrobblingService.AllScrobbleProviders)
+        foreach (var provider in KavitaPlusConfiguration.AllInUseScrobbleProviders)
         {
             user.ScrobbleProviders[provider] = new AppUserScrobbleProvider
             {

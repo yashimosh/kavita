@@ -6,12 +6,14 @@ using System.Threading;
 using System.Threading.Tasks;
 using Kavita.API.Repositories;
 using Kavita.API.Services.Plus;
+using Kavita.Common.Extensions;
 using Kavita.Common.Helpers;
 using Kavita.Database.Extensions;
 using Kavita.Models.DTOs.KavitaPlus;
 using Kavita.Models.DTOs.KavitaPlus.Audit;
 using Kavita.Models.Entities.Enums;
 using Kavita.Models.Entities.Enums.Audit;
+using Kavita.Models.Entities.Enums.KavitaPlus;
 using Kavita.Models.Entities.History;
 using Microsoft.EntityFrameworkCore;
 
@@ -22,6 +24,17 @@ public class KavitaPlusAuditRepository(DataContext context) : IKavitaPlusAuditRe
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     public void Add(KavitaPlusAuditLog entry) => context.KavitaPlusAuditLogs.Add(entry);
+
+    public Task<int> GetScrobbleFailureCountAsync(int userId, CancellationToken ct = default)
+    {
+        return context.KavitaPlusAuditLogs
+            .Where(e => e.Category == KavitaPlusAuditCategory.Scrobble && e.UserId == userId &&
+                        e.Status == AuditStatus.Failure)
+            .Where(e => context.ScrobbleEvent
+                .Where(se => e.SubjectType != AuditSubjectType.Chapter || e.SubjectId == se.ChapterId)
+                .Any(se => !se.IsProcessed && se.AppUserId == userId && se.SeriesId == e.SeriesId)
+            ).CountAsync(ct);
+    }
 
     public async Task DeleteOlderThanAsync(DateTime cutoff, CancellationToken ct = default)
     {
@@ -61,7 +74,6 @@ public class KavitaPlusAuditRepository(DataContext context) : IKavitaPlusAuditRe
                              && e.Status == AuditStatus.Failure, ct);
 
         var baseEligible = context.Series
-            .Where(s => !IExternalMetadataService.NonEligibleLibraryTypes.Contains(s.Library.Type))
             .Where(s => s.Library.AllowMetadataMatching)
             .Where(s => !s.DontMatch);
 
@@ -87,6 +99,30 @@ public class KavitaPlusAuditRepository(DataContext context) : IKavitaPlusAuditRe
             TotalEligibleSeriesCount = totalEligibleSeriesCount,
             StaleMatchesCount = staleMatchesCount,
             BlacklistedSeriesCount = blacklistedSeriesCount,
+            ScrobbleQueueCount = scrobbleQueueCount,
+        };
+    }
+
+    public async Task<KavitaPlusMyAuditStatsDto> GetMyStatsAsync(int userId, CancellationToken ct = default)
+    {
+        var cutoff24H = DateTime.UtcNow.AddHours(-24);
+
+        var events24H = await context.KavitaPlusAuditLogs
+            .Where(e => e.UserId == userId)
+            .CountAsync(e => e.CreatedUtc >= cutoff24H, ct);
+
+        var failures24H = await context.KavitaPlusAuditLogs
+            .Where(e => e.UserId == userId)
+            .CountAsync(e => e.CreatedUtc >= cutoff24H && e.Status == AuditStatus.Failure, ct);
+
+        var scrobbleQueueCount = await context.ScrobbleEvent
+            .Where(e => e.AppUserId == userId)
+            .CountAsync(e => !e.IsProcessed, ct);
+
+        return new KavitaPlusMyAuditStatsDto
+        {
+            Events24H = events24H,
+            Failures24H = failures24H,
             ScrobbleQueueCount = scrobbleQueueCount,
         };
     }
@@ -119,7 +155,7 @@ public class KavitaPlusAuditRepository(DataContext context) : IKavitaPlusAuditRe
                 e.SeriesId, series.LibraryId, series.Name,
                 e.SubjectType, e.SubjectId,
                 e.UserId, e.User != null ? e.User.UserName : null,
-                e.Payload, e.ErrorMessage, e.HasRetried))
+                e.Payload, e.ErrorMessage, e.ScrobbleErrorId, e.HasRetried))
             .ToListAsync(ct);
 
         // Due to Json deserialization, I can't use automapper here and need to do in-mem
@@ -140,6 +176,7 @@ public class KavitaPlusAuditRepository(DataContext context) : IKavitaPlusAuditRe
             ComicVineId = series.ComicVineId != string.Empty ? series.ComicVineId : null,
             MalId = series.MalId != 0 ? series.MalId : null,
             MetronId = series.MetronId != 0 ? series.MetronId : null,
+            IsStandAlone = series.IsStandAlone,
             MetadataProvider = series.ExternalSeriesMetadata?.Provider,
             NextRefreshUtc = series.ExternalSeriesMetadata?.ValidUntilUtc,
             LastRefreshedUtc = series.ExternalSeriesMetadata?.LastModifiedUtc,
@@ -149,6 +186,8 @@ public class KavitaPlusAuditRepository(DataContext context) : IKavitaPlusAuditRe
 
     private IQueryable<KavitaPlusAuditLog> BuildBaseQuery(KavitaPlusAuditFilterDto filter)
     {
+        var normalizedSeriesName = filter.Search?.ToNormalized() ?? string.Empty;
+
         return context.KavitaPlusAuditLogs
             .AsNoTracking()
             .WhereIf(filter.Category.HasValue, e => e.Category == filter.Category!.Value)
@@ -164,9 +203,9 @@ public class KavitaPlusAuditRepository(DataContext context) : IKavitaPlusAuditRe
             .WhereIf(filter.FromUtc.HasValue, e => e.CreatedUtc >= filter.FromUtc!.Value)
             .WhereIf(filter.ToUtc.HasValue, e => e.CreatedUtc <= filter.ToUtc!.Value)
             .WhereIf(!string.IsNullOrEmpty(filter.Search), e =>
-                context.Series.Any(s => s.Id == e.SeriesId && s.Name.Contains(filter.Search!)) ||
-                (e.User != null && e.User.UserName!.Contains(filter.Search!)) ||
-                (e.ErrorMessage != null && e.ErrorMessage.Contains(filter.Search!)))
+                context.Series.Any(s => s.Id == e.SeriesId && (s.NormalizedName.Contains(normalizedSeriesName) || s.NormalizedLocalizedName.Contains(normalizedSeriesName))) ||
+                (e.User != null && e.User.UserName != null && EF.Functions.Like(e.User.UserName, $"%{filter.Search}%")) ||
+                (e.ErrorMessage != null && EF.Functions.Like(e.ErrorMessage, $"%{filter.Search}%")))
             .OrderByDescending(e => e.CreatedUtc);
     }
 
@@ -184,7 +223,7 @@ public class KavitaPlusAuditRepository(DataContext context) : IKavitaPlusAuditRe
                 context.Series.Where(s => s.Id == e.SeriesId).Select(s => s.Name).FirstOrDefault(),
                 e.SubjectType, e.SubjectId,
                 e.UserId, e.User != null ? e.User.UserName : null,
-                e.Payload, e.ErrorMessage, e.HasRetried))
+                e.Payload, e.ErrorMessage, e.ScrobbleErrorId, e.HasRetried))
             .ToListAsync(ct);
 
         var items = raw.Select(MapToDto).ToList();
@@ -250,6 +289,8 @@ public class KavitaPlusAuditRepository(DataContext context) : IKavitaPlusAuditRe
                         KavitaPlusAuditMatchDetailsDto.From(JsonSerializer.Deserialize<AuditLogMatchFailureParamsDto>(e.Payload, JsonOptions)),
                     KavitaPlusEventType.SeriesDontMatchSet =>
                         KavitaPlusAuditMatchDetailsDto.From(JsonSerializer.Deserialize<AuditLogMatchDontMatchParamsDto>(e.Payload, JsonOptions)),
+                    KavitaPlusEventType.SeriesMetadataProviderOverrideSet =>
+                        KavitaPlusAuditMatchDetailsDto.From(JsonSerializer.Deserialize<AuditLogMatchProviderOverrideParamsDto>(e.Payload, JsonOptions)),
                     _ => null
                 };
             }
@@ -305,6 +346,8 @@ public class KavitaPlusAuditRepository(DataContext context) : IKavitaPlusAuditRe
                         KavitaPlusAuditMetadataExtrasDto.From(JsonSerializer.Deserialize<AuditLogSeriesCoverParamsDto>(e.Payload, JsonOptions)),
                     KavitaPlusEventType.ChapterCoverUpdated =>
                         KavitaPlusAuditMetadataExtrasDto.From(JsonSerializer.Deserialize<AuditLogChapterCoverParamsDto>(e.Payload, JsonOptions)),
+                    KavitaPlusEventType.VolumeCoverUpdated =>
+                        KavitaPlusAuditMetadataExtrasDto.From(JsonSerializer.Deserialize<AuditLogVolumeCoverParamsDto>(e.Payload, JsonOptions)),
                     KavitaPlusEventType.PersonAliasAdded =>
                         KavitaPlusAuditMetadataExtrasDto.From(JsonSerializer.Deserialize<AuditLogPersonAliasParamsDto>(e.Payload, JsonOptions)),
                     KavitaPlusEventType.PersonCoverUpdated =>
@@ -356,12 +399,15 @@ public class KavitaPlusAuditRepository(DataContext context) : IKavitaPlusAuditRe
             Username = e.Username,
             Diff = diff,
             ErrorMessage = e.ErrorMessage,
+            ScrobbleErrorId = e.ScrobbleErrorId,
             ScrobbleDetails = scrobbleDetails,
             MatchDetails = matchDetails,
             SyncDetails = syncDetails,
             MetadataExtras = metadataExtras,
             SystemDetails = systemDetails,
-            CanRetry = e is { Status: AuditStatus.Failure, Category: KavitaPlusAuditCategory.Scrobble, HasRetried: false },
+            CanRetry = e is { Status: AuditStatus.Failure, Category: KavitaPlusAuditCategory.Scrobble, HasRetried: false }
+                       // We are currently unable to retry chapter reads. See ScrobblingService#RetryScrobbleAsync:L1977
+                       && scrobbleDetails?.ScrobbleEventType != ScrobbleEventType.ChapterRead,
         };
     }
 
@@ -378,7 +424,7 @@ public class KavitaPlusAuditRepository(DataContext context) : IKavitaPlusAuditRe
         int? SeriesId, int? LibraryId, string? SeriesName,
         AuditSubjectType SubjectType, int? SubjectId,
         int? UserId, string? Username,
-        string? Payload, string? ErrorMessage, bool HasRetried);
+        string? Payload, string? ErrorMessage, int? ScrobbleErrorId, bool HasRetried);
 
     private sealed class ChangesWrapper
     {

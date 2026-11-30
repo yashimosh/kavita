@@ -2,12 +2,18 @@ import {inject} from '@angular/core';
 import {HttpInterceptorFn, HttpRequest} from '@angular/common/http';
 import {throwError} from 'rxjs';
 import {Router} from '@angular/router';
-import {ToastrService} from 'ngx-toastr';
+import {ToastrService} from '@openng/ngx-toastr';
 import {catchError} from 'rxjs/operators';
 import {AccountService} from '../_services/account.service';
 import {translate, TranslocoService} from "@jsverse/transloco";
 import {AUTH_URL_KEY} from "../_guards/auth.guard";
 import {APP_BASE_HREF} from "@angular/common";
+
+let pageUnloading = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => pageUnloading = true);
+  window.addEventListener('pageshow', () => pageUnloading = false);
+}
 
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const router = inject(Router);
@@ -22,12 +28,21 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         return throwError(() => error);
       }
 
+      // Requests the browser cancels while leaving the page come back as status 0.
+      // They are not real failures, so do not log or toast them.
+      if (error.status === 0 && pageUnloading) {
+        return throwError(() => error);
+      }
+
       switch (error.status) {
         case 400:
           handleValidationError(error, toastr);
           break;
         case 401:
           handleAuthError(req, error, accountService, toastr, baseURL);
+          break;
+        case 403:
+          handleForbiddenError(error, toastr);
           break;
         case 404:
           handleNotFound(toastr);
@@ -44,6 +59,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
             toastr.previousToastMessage !== genericError) {
             toast(genericError, toastr);
           }
+          console.error(error);
           break;
       }
       return throwError(() => error);
@@ -93,6 +109,15 @@ function handleValidationError(error: any, toastr: ToastrService) {
         translate('errors.error-code', {num: error.status}));
     }
   }
+}
+
+function handleForbiddenError(error: any, toastr: ToastrService) {
+  const msg = error.error?.message ?? error.error;
+  if (typeof msg === 'string' && msg.trim() !== '') {
+    toast(msg, toastr);
+    return;
+  }
+  toast('errors.generic', toastr);
 }
 
 function handleNotFound(toastr: ToastrService) {

@@ -3,7 +3,7 @@ import {computed, inject, Injectable, signal} from '@angular/core';
 import {HttpClient} from '@angular/common/http';
 import {Router} from '@angular/router';
 import {catchError, forkJoin, map, of, switchMap} from 'rxjs';
-import {environment} from 'src/environments/environment';
+import {environment} from '../../environments/environment';
 import {SeriesService} from './series.service';
 import {ReaderService} from './reader.service';
 import {BookService} from '../book-reader/_services/book.service';

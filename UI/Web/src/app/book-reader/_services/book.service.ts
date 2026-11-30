@@ -1,8 +1,8 @@
 import {HttpClient} from '@angular/common/http';
 import {inject, Injectable, signal} from '@angular/core';
 import {Observable, of, tap} from 'rxjs';
-import {TextResonse} from 'src/app/_types/text-response';
-import {environment} from 'src/environments/environment';
+import {TextResonse} from '../../_types/text-response';
+import {environment} from '../../../environments/environment';
 import {BookChapterItem} from '../_models/book-chapter-item';
 import {BookInfo} from '../_models/book-info';
 

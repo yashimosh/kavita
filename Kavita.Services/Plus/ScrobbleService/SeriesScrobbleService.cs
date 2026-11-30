@@ -3,7 +3,9 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Kavita.API.Database;
+using Kavita.API.Repositories;
 using Kavita.API.Services.Plus;
+using Kavita.Common.Extensions;
 using Kavita.Models.DTOs.KavitaPlus;
 using Kavita.Models.DTOs.Scrobbling;
 using Kavita.Models.Entities;
@@ -38,10 +40,25 @@ where T: IScrobbleProviderService
 
     public abstract bool IsTokenValid(string token);
 
+    protected abstract bool HasRequiredIds(Series series);
+
+    private async Task<bool> ValidateRequiredIds(ScrobbleUpdateContext ctx, ScrobbleEventType eventType, CancellationToken ct)
+    {
+        if (HasRequiredIds(ctx.Series)) return true;
+
+        await auditService.LogTemperedAsync(al => al.SeriesId == ctx.Series.Id && al.UserId == ctx.User.Id, KavitaPlusAuditCategory.Scrobble,
+            KavitaPlusEventType.ScrobbleEventSkipped, AuditStatus.Failure, AuditSubjectType.Series,
+            seriesId: ctx.Series.Id, payload: new AuditLogScrobbleParamsDto { ScrobbleEventType = eventType, Provider = Provider }, error: "series-missing-required-ids", userId: ctx.User.Id, ct: ct);
+
+        return false;
+    }
+
     public async Task ScrobbleReadStatusUpdates(ScrobbleUpdateContext ctx, ScrobbleReadStatus status,
         TransitionRuleKind? ruleKind = null, string? ruleHash = null, CancellationToken ct = default)
     {
         if (!SupportedEvents.Contains(ScrobbleEventType.ReadStatusUpdate) || ctx.Chapter != null) return;
+
+        if (!await ValidateRequiredIds(ctx, ScrobbleEventType.ReadStatusUpdate, ct)) return;
 
         var existingEvent = await unitOfWork.ScrobbleRepository.GetEvent(
             Provider, ctx.User.Id, ctx.Series.Id, null, ScrobbleEventType.ReadStatusUpdate, true, ct
@@ -107,6 +124,8 @@ where T: IScrobbleProviderService
     {
         if (!SupportedEvents.Contains(ScrobbleEventType.ScoreUpdated) || ctx.Chapter != null) return;
 
+        if (!await ValidateRequiredIds(ctx, ScrobbleEventType.ScoreUpdated, ct)) return;
+
         var existingEvent = await unitOfWork.ScrobbleRepository.GetEvent(
             Provider, ctx.User.Id, ctx.Series.Id, null, ScrobbleEventType.ScoreUpdated, true, ct
         );
@@ -166,6 +185,8 @@ where T: IScrobbleProviderService
         CancellationToken ct = default)
     {
         if (!SupportedEvents.Contains(ScrobbleEventType.Review) || ctx.Chapter != null) return;
+
+        if (!await ValidateRequiredIds(ctx, ScrobbleEventType.Review, ct)) return;
 
         var existingEvent = await unitOfWork.ScrobbleRepository.GetEvent(
             Provider, ctx.User.Id, ctx.Series.Id, null, ScrobbleEventType.Review, true, ct
@@ -229,6 +250,8 @@ where T: IScrobbleProviderService
     {
         if (!SupportedEvents.Contains(ScrobbleEventType.ChapterRead) || ctx.Chapter == null) return;
 
+        if (!await ValidateRequiredIds(ctx, ScrobbleEventType.ChapterRead, ct)) return;
+
         // Series should only create scrobble events for completed chapters
         var chapterProgress = await unitOfWork.AppUserProgressRepository.GetUserProgressAsync(ctx.Chapter.Id, ctx.User.Id, ct);
         if (chapterProgress?.PagesRead != 0 && chapterProgress?.PagesRead < ctx.Chapter.Pages) return;
@@ -256,6 +279,12 @@ where T: IScrobbleProviderService
 
             var prevChapterNumber = existingEvent.ChapterNumber;
             var prevVolumeNumber = existingEvent.VolumeNumber;
+
+            if (prevVolumeNumber.Is(volumeNumber) && prevChapterNumber == chapterNumber)
+            {
+                logger.LogTrace("Ignoring reading update for {Series} as volume & chapter have not changed", ctx.Series.Name);
+                return;
+            }
 
             existingEvent.VolumeNumber = volumeNumber;
             existingEvent.ChapterNumber = chapterNumber;
@@ -299,8 +328,12 @@ where T: IScrobbleProviderService
 
         if (evt.VolumeNumber is Parser.SpecialVolumeNumber)
         {
-            // We don't process Specials because they will never match on AniList
-            return;
+            var countIfAllSpecial = await unitOfWork.SeriesRepository.GetChapterCountIfAllSpecials(ctx.Series.Id, ct);
+            if (countIfAllSpecial is null or 0)
+                return;
+
+            // In case of a series only being specials, send the amount of specials as chapter count
+            evt.ChapterNumber = countIfAllSpecial;
         }
 
         unitOfWork.ScrobbleRepository.Attach(evt);
@@ -311,13 +344,13 @@ where T: IScrobbleProviderService
             {
                 Provider = Provider,
                 ScrobbleEventType = ScrobbleEventType.ChapterRead,
-                ChapterNumber = chapterNumber,
-                VolumeNumber = volumeNumber,
+                ChapterNumber = evt.ChapterNumber,
+                VolumeNumber = evt.VolumeNumber,
                 LibraryType = ctx.Series.Library.Type,
             }, AuditStatus.Info, userId: ctx.User.Id, ct: ct);
 
         logger.LogDebug("Created new scrobble read event for {Series} with Volume {Volume}, Chapter {Chapter} for User: {UserId}",
-            ctx.Series.Name, volumeNumber, chapterNumber, ctx.User.Id);
+            ctx.Series.Name, evt.VolumeNumber, evt.ChapterNumber, ctx.User.Id);
 
     }
 
@@ -327,6 +360,8 @@ where T: IScrobbleProviderService
         if (!SupportedEvents.Contains(ScrobbleEventType.AddWantToRead) || !SupportedEvents.Contains(ScrobbleEventType.RemoveWantToRead)) return;
 
         var eventType = onWantToRead ? ScrobbleEventType.AddWantToRead : ScrobbleEventType.RemoveWantToRead;
+
+        if (!await ValidateRequiredIds(ctx, eventType, ct)) return;
 
         var existingEvents = (await unitOfWork.ScrobbleRepository.GetUserEventsForSeries(ctx.User.Id, ctx.Series.Id, ct))
             .Where(e => e.ScrobbleProvider == Provider)

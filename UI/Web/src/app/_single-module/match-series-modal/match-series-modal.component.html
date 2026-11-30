@@ -10,7 +10,6 @@
 
     @let match = matchInfo();
 
-    <!-- Sub-header: explainer left + In Kavita chip right -->
     <div class="match-subheader d-flex align-items-center flex-wrap gap-3 pt-1">
       <div class="match-description flex-fill">
         <p class="mb-1">{{ t('description') }}</p>
@@ -22,12 +21,24 @@
           <div class="d-flex flex-column gap-0">
             <div class="in-kavita-label text-uppercase">{{ t('in-kavita') }}</div>
             <div class="in-kavita-name fw-bold">{{ series().name }}</div>
+            @if (peopleHint(); as hint) {
+              <div class="in-kavita-meta text-muted small">
+                {{hint}}
+              </div>
+            }
             <div class="in-kavita-meta text-muted small">
               @if (kavitaVolumeCount() > 0) {
                 {{ t('volume-count', {num: kavitaVolumeCount()}) }}
               }
               @if (kavitaChapterCount() > 0) {
                 {{ t('chapter-count', {num: kavitaChapterCount()}) }}
+              }
+              @if (kavitaSpecialCount() > 0) {
+                {{ t('special-count', {num: kavitaSpecialCount()}) }}
+              }
+              <app-series-format [format]="series().format" [useTitle]="false" />
+              @if (match) {
+                {{match.libraryType | libraryType}}
               }
             </div>
           </div>
@@ -41,7 +52,7 @@
             @if (match.isLegacy) {
               <app-scrobble-provider-tag-badge [provider]="ScrobbleProvider.AniList" [id]="match.aniListId" />
             } @else {
-              @switch (match.matchedProvider) {
+              @switch (match.metadataProvider) {
                 @case (MetadataProvider.Mangabaka) {
                   <app-scrobble-provider-tag-badge [provider]="ScrobbleProvider.MangaBaka" [id]="match.mangaBakaId" />
                 }
@@ -49,7 +60,7 @@
                   <app-scrobble-provider-tag-badge [provider]="ScrobbleProvider.Cbr" [id]="match.cbrId" />
                 }
                 @case (MetadataProvider.Hardcover) {
-                  <app-scrobble-provider-tag-badge [provider]="ScrobbleProvider.Hardcover" [id]="match.hardcoverId" />
+                  <app-scrobble-provider-tag-badge [provider]="ScrobbleProvider.Hardcover" [id]="match.hardcoverId" [isStandAlone]="match.isStandAlone" />
                 }
               }
             }
@@ -58,7 +69,6 @@
       </div>
     </div>
 
-    <!--Metadata Provider Explainer-->
     @if (match) {
       <div class="provider-card d-flex align-items-center gap-3 p-3 rounded-2 border">
 
@@ -66,36 +76,44 @@
           <i class="fas fa-database" aria-hidden="true"></i>
         </div>
 
-        <div class="flex-grow-1 min-w-0">
+        <div class="flex-grow-1 min-w-0" [formGroup]="formGroup">
           <div class="d-flex align-items-center gap-2 flex-wrap">
             <span class="fw-semibold small text-truncate">
-              {{t('searching-against', {provider: match.primaryProvider! | metadataProviderTitle })}}
+              {{t('searching-against', {provider: activeProvider()! | metadataProviderTitle })}}
             </span>
           </div>
 
-          <div class="small text-muted">
-            <app-transloco-inject key="match-series-modal.selected-desc">
-              <ng-template translocoSlot="libraryType">
-                {{t('library-type')}} <app-tag-badge size="sm">{{match.libraryType | libraryType}}</app-tag-badge>
-              </ng-template>
-              <ng-template translocoSlot="format">
-                @if (match.plusMediaFormat == PlusMediaFormat.Book || match.plusMediaFormat === PlusMediaFormat.LightNovel) {
-                  <span class="dot-separator mx-1"></span>
-                  {{t('format-type')}} <app-tag-badge size="sm">{{match.seriesFormat | mangaFormat}}</app-tag-badge>
-                }
-              </ng-template>
-            </app-transloco-inject>
-
+          <div class="small text-muted mb-1">
+            @if (isProviderSwitched()) {
+              {{t('provider-switch-help', {provider: activeProvider()! | metadataProviderTitle })}}
+            } @else {
+              {{t('change-provider-help')}}
+            }
           </div>
+
+          <select class="form-select form-select-sm w-auto" formControlName="provider"
+                  [attr.aria-label]="t('change-provider-help')">
+            @for (provider of allMetadataProviders; track provider) {
+              <option [ngValue]="provider">{{ provider | metadataProviderTitle }}</option>
+            }
+          </select>
         </div>
 
-        <div class="flex-shrink-0 p-1 text-muted phone-hidden">
-          {{t('provider-help')}}
-        </div>
+        @if (activeProvider() === MetadataProvider.Hardcover) {
+          <form [formGroup]="formGroup">
+            <div class="form-check form-switch mb-0">
+              <input type="checkbox" class="form-check-input" formControlName="isStandAlone"
+                     id="is-standalone" role="switch" />
+              <label class="form-check-label" for="is-standalone">
+                {{ t('is-standalone-label') }}
+                <i class="fa fa-info-circle" [ngbTooltip]="t('is-standalone-tooltip')"></i>
+              </label>
+            </div>
+          </form>
+        }
+
       </div>
     }
-
-
 
     <!-- Query bar -->
     <div class="py-3" [formGroup]="formGroup">
@@ -180,7 +198,7 @@
           <app-empty-state [isError]="true"
                            [titleKey]="'no-results-title'"
                            [descriptionKey]="'no-results-description'"
-                           [descriptionParams]="{ query: lastQuery() }"
+                           [descriptionParams]="{ query: lastQuery() ?? series().name }"
                            [i18nPrefix]="'match-series-modal'">
             <i icon class="fa-solid fa-magnifying-glass-minus" aria-hidden="true"></i>
           </app-empty-state>
@@ -189,10 +207,13 @@
           @for (item of matches(); track matchKey(item)) {
             <app-match-series-result-item
               [item]="item"
+              [selectedEditionId]="selectedEditionId()"
               [isSelected]="!!selectedItem() && matchKey(item) === matchKey(selectedItem()!)"
               [showSynonyms]="true"
               [query]="lastQuery()"
-              (selected)="selectItem($event)" />
+              (selected)="selectRow($event)"
+              (editionSelected)="selectEdition($event.item, $event.edition)"
+            />
           }
         }
       }
@@ -203,7 +224,7 @@
   <div class="modal-footer">
 
     <div class="d-flex w-100 align-items-center gap-2">
-      <a class="btn btn-link phone-hidden" rel="noreferrer noopener" target="_blank" href="https://mangabaka.org/">
+      <a class="btn btn-link phone-hidden" rel="noreferrer noopener" target="_blank" [href]="mangaBakaSearchUrl()">
         MangaBaka
         <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
       </a>
@@ -211,8 +232,12 @@
         AniList
         <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
       </a>
-      <a class="btn btn-link phone-hidden" rel="noreferrer noopener" target="_blank" href="https://hardcover.app/">
+      <a class="btn btn-link phone-hidden" rel="noreferrer noopener" target="_blank" [href]="hardcoverSearchUrl()">
         Hardcover
+        <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+      </a>
+      <a class="btn btn-link phone-hidden" rel="noreferrer noopener" target="_blank" [href]="cbrSearchUrl()">
+        Comic Book Roundup
         <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
       </a>
 

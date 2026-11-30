@@ -12,6 +12,7 @@
 }
 .cont-empty { grid-template-columns: 1fr; }
 .cont-loading { height: 12rem; background: var(--read-card); }
+.cont-cover { color: inherit; }
 .cont-cover img { width: 100%; aspect-ratio: 2/3; object-fit: cover; border-radius: var(--r1); display: block; }
 .cont-body { display: flex; flex-direction: column; min-width: 0; }
 .cont-title {

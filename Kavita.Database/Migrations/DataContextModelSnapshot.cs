@@ -18,7 +18,7 @@ namespace Kavita.Database.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.6");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.11");
 
             modelBuilder.Entity("AppUserCollectionSeries", b =>
                 {
@@ -252,7 +252,7 @@ namespace Kavita.Database.Migrations
                     b.Property<long>("MalId")
                         .HasColumnType("INTEGER");
 
-                    b.Property<long>("MangaBakaId")
+                    b.Property<int>("MangaBakaId")
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("MaxHoursToRead")
@@ -605,6 +605,9 @@ namespace Kavita.Database.Migrations
                     b.Property<string>("Payload")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("ScrobbleErrorId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int?>("SeriesId")
                         .HasColumnType("INTEGER");
 
@@ -624,6 +627,8 @@ namespace Kavita.Database.Migrations
 
                     b.HasIndex("CreatedUtc")
                         .HasDatabaseName("IX_KavitaPlusAuditLog_CreatedUtc");
+
+                    b.HasIndex("ScrobbleErrorId");
 
                     b.HasIndex("UserId")
                         .HasDatabaseName("IX_KavitaPlusAuditLog_UserId");
@@ -772,6 +777,9 @@ namespace Kavita.Database.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<bool>("ManageReadingLists")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("MetadataProvider")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Name")
@@ -965,19 +973,34 @@ namespace Kavita.Database.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("AgeRating")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int?>("AniListId")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("CoverUrl")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("HardCoverId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<long?>("MalId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("MangaBakaId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("MetadataProvider")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Name")
                         .HasColumnType("TEXT");
 
                     b.Property<int>("Provider")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("RecommendationSource")
                         .HasColumnType("INTEGER");
 
                     b.Property<int?>("SeriesId")
@@ -1341,6 +1364,11 @@ namespace Kavita.Database.Migrations
                     b.Property<string>("Blacklist")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("EnableAgeRating")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
+
                     b.Property<bool>("EnableChapterCoverImage")
                         .HasColumnType("INTEGER");
 
@@ -1370,6 +1398,9 @@ namespace Kavita.Database.Migrations
                     b.Property<bool>("EnableLocalizedName")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("EnableName")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("EnablePeople")
                         .HasColumnType("INTEGER");
 
@@ -1388,13 +1419,37 @@ namespace Kavita.Database.Migrations
                     b.Property<bool>("EnableTags")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("EnableVolumeCoverImage")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("Enabled")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER")
                         .HasDefaultValue(true);
 
+                    b.Property<string>("ExternalAgeRatingMappings")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("FilterAboveWeight")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("FirstLastPeopleNaming")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("GlobalLocalizedNameLanguages")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("ja-Latn");
+
+                    b.Property<string>("GlobalNameLanguages")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("en");
+
+                    b.Property<string>("LibraryLanguageTitleOverrides")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("{}");
 
                     b.Property<string>("Overrides")
                         .HasColumnType("TEXT");
@@ -1990,6 +2045,9 @@ namespace Kavita.Database.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("ChapterId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Comment")
                         .HasColumnType("TEXT");
 
@@ -2021,6 +2079,8 @@ namespace Kavita.Database.Migrations
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ChapterId");
 
                     b.HasIndex("ScrobbleEventId1");
 
@@ -2213,6 +2273,9 @@ namespace Kavita.Database.Migrations
                     b.Property<bool>("IsBlacklisted")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("IsStandAlone")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime>("LastChapterAdded")
                         .HasColumnType("TEXT");
 
@@ -2246,10 +2309,16 @@ namespace Kavita.Database.Migrations
                     b.Property<long>("MalId")
                         .HasColumnType("INTEGER");
 
-                    b.Property<long>("MangaBakaId")
+                    b.Property<string>("MangaBakaEditionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("MangaBakaId")
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("MaxHoursToRead")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("MetadataProviderOverride")
                         .HasColumnType("INTEGER");
 
                     b.Property<long>("MetronId")
@@ -2261,10 +2330,16 @@ namespace Kavita.Database.Migrations
                     b.Property<string>("Name")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("NameLocked")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("NormalizedLocalizedName")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("NormalizedName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NormalizedOriginalName")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("OriginalName")
@@ -2293,8 +2368,14 @@ namespace Kavita.Database.Migrations
                     b.HasIndex("LibraryId")
                         .HasDatabaseName("IX_Series_LibraryId");
 
-                    b.HasIndex("NormalizedName")
-                        .HasDatabaseName("IX_Series_NormalizedName");
+                    b.HasIndex("LibraryId", "Format", "NormalizedLocalizedName")
+                        .HasDatabaseName("IX_Series_LibraryId_Format_NormalizedLocalizedName");
+
+                    b.HasIndex("LibraryId", "Format", "NormalizedName")
+                        .HasDatabaseName("IX_Series_LibraryId_Format_NormalizedName");
+
+                    b.HasIndex("LibraryId", "Format", "NormalizedOriginalName")
+                        .HasDatabaseName("IX_Series_LibraryId_Format_NormalizedOriginalName");
 
                     b.ToTable("Series");
                 });
@@ -3587,6 +3668,11 @@ namespace Kavita.Database.Migrations
                     b.Property<int>("HardcoverId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("KPlusOverrides")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("[]");
+
                     b.Property<DateTime>("LastModified")
                         .HasColumnType("TEXT");
 
@@ -3599,7 +3685,7 @@ namespace Kavita.Database.Migrations
                     b.Property<long>("MalId")
                         .HasColumnType("INTEGER");
 
-                    b.Property<long>("MangaBakaId")
+                    b.Property<int>("MangaBakaId")
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("MaxHoursToRead")
@@ -3927,10 +4013,17 @@ namespace Kavita.Database.Migrations
 
             modelBuilder.Entity("Kavita.Models.Entities.History.KavitaPlusAuditLog", b =>
                 {
+                    b.HasOne("Kavita.Models.Entities.Scrobble.ScrobbleError", "ScrobbleError")
+                        .WithMany()
+                        .HasForeignKey("ScrobbleErrorId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Kavita.Models.Entities.User.AppUser", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("ScrobbleError");
 
                     b.Navigation("User");
                 });
@@ -4326,6 +4419,10 @@ namespace Kavita.Database.Migrations
 
             modelBuilder.Entity("Kavita.Models.Entities.Scrobble.ScrobbleError", b =>
                 {
+                    b.HasOne("Kavita.Models.Entities.Chapter", "Chapter")
+                        .WithMany()
+                        .HasForeignKey("ChapterId");
+
                     b.HasOne("Kavita.Models.Entities.Scrobble.ScrobbleEvent", "ScrobbleEvent")
                         .WithMany()
                         .HasForeignKey("ScrobbleEventId1");
@@ -4335,6 +4432,8 @@ namespace Kavita.Database.Migrations
                         .HasForeignKey("SeriesId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Chapter");
 
                     b.Navigation("ScrobbleEvent");
 

@@ -65,7 +65,7 @@ public class ScrobbleRepository(DataContext context, IMapper mapper) : IScrobble
             .Where(s => s.ScrobbleEventType == type)
             .Where(s => s.IsProcessed == isProcessed)
             .AsSplitQuery()
-            .GroupBy(s => new {s.SeriesId, s.ScrobbleProvider})
+            .GroupBy(s => new {s.SeriesId, s.ChapterId, s.ScrobbleProvider, s.AppUserId})
             .Select(g => g.OrderByDescending(e => e.ChapterNumber)
                 .ThenByDescending(e => e.VolumeNumber)
                 .First())
@@ -100,6 +100,11 @@ public class ScrobbleRepository(DataContext context, IMapper mapper) : IScrobble
         return await context.ScrobbleError
             .Where(e => e.SeriesId == seriesId)
             .ToListAsync(ct);
+    }
+
+    public Task<ScrobbleError?> GetScrobbleError(int id, CancellationToken ct = default)
+    {
+        return context.ScrobbleError.FirstOrDefaultAsync(e => e.Id == id, ct);
     }
 
     public async Task ClearScrobbleErrors(CancellationToken ct = default)

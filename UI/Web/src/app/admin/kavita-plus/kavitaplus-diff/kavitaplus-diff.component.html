@@ -4,7 +4,7 @@
     <table class="diff-table small">
       <thead>
         <tr>
-          <th>{{t('field-label')}}</th>
+          <th style="min-width: 0.625rem">{{t('field-label')}}</th>
           <th>{{t('before-label')}}</th>
           <th>{{t('after-label')}}</th>
         </tr>
@@ -53,6 +53,20 @@
         <div class="array-items d-flex flex-wrap gap-1">
           @for (item of c.items; track item) {
             <span class="badge bg-secondary">{{item}}</span>
+          }
+        </div>
+      }
+      @case ('relations') {
+        <div class="array-items d-flex flex-wrap gap-1">
+          @for (rel of c.relations; track rel.seriesId + '_' + rel.kind) {
+            <a class="text-decoration-none" [routerLink]="['/library', rel.libraryId, 'series', rel.seriesId]">
+              <app-tag-badge [selectionMode]="TagBadgeCursor.Clickable" color="primary" fillStyle="outline">
+                {{rel.name}}
+                @if (rel.kind !== null) {
+                  ({{rel.kind | relationship}})
+                }
+              </app-tag-badge>
+            </a>
           }
         </div>
       }
