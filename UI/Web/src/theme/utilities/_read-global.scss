@@ -252,3 +252,6 @@ app-profile .kplus-badge { background: var(--read-yellow) !important; color: var
 
 // Icons inside buttons follow the button text (Kavita paints icons in the primary colour)
 .btn i, button i, .cont-btn i { color: inherit; }
+
+// Menus and lists are navigation, not text links: no underline
+.side-nav-container a, .side-nav-item, nav a, .list-group a, .list-group-item, .dropdown-menu a, .jump-bar a, .breadcrumb a, .card a, .card-title a { text-decoration: none !important; }
