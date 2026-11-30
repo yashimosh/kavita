@@ -60,3 +60,15 @@
 .section-header {
   color: var(--primary-color);
 }
+
+.read-appearance { margin: 0 0 1.5rem; max-width: 36rem;
+  p { margin: 0 0 0.75rem; }
+}
+.read-appearance-seg { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--read-line); border-radius: var(--r2); max-width: 26rem;
+  button { flex: 1; height: 2.5rem; border: 0; border-radius: var(--r1); background: transparent; color: var(--read-fg); font-size: 0.875rem; }
+  button.is-on { background: var(--read-fg); color: var(--read-bg); font-weight: 600; }
+}
+.read-appearance-note { margin-top: 0.75rem !important; font-size: 0.875rem; color: var(--read-sub); }
+.read-legacy-themes { border-top: 1px solid var(--read-line); padding-top: 1rem;
+  summary { cursor: pointer; font-weight: 600; margin-bottom: 1rem; }
+}

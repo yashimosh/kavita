@@ -1,5 +1,19 @@
 <ng-container *transloco="let t; prefix:'theme-manager'">
 
+  <!-- read.: the app has one look; appearance is the only choice people need -->
+  <section class="read-appearance">
+    <p>read. has its own look. Choose how it follows the light around you:</p>
+    <div class="read-appearance-seg" role="radiogroup" aria-label="Appearance">
+      <button type="button" role="radio" [attr.aria-checked]="scheme.choice() === 'system'" [class.is-on]="scheme.choice() === 'system'" (click)="scheme.set('system')">Follow device</button>
+      <button type="button" role="radio" [attr.aria-checked]="scheme.choice() === 'light'" [class.is-on]="scheme.choice() === 'light'" (click)="scheme.set('light')">Light</button>
+      <button type="button" role="radio" [attr.aria-checked]="scheme.choice() === 'dark'" [class.is-on]="scheme.choice() === 'dark'" (click)="scheme.set('dark')">Dark</button>
+    </div>
+    <p class="read-appearance-note">Book pages have their own colours: open a book and use <b>Aa</b>.</p>
+  </section>
+
+  <details class="read-legacy-themes">
+    <summary>Kavita site themes (advanced; most of them change the read. look)</summary>
+
   <div class="position-relative">
     @if (accountService.hasAdminRole()) {
       <button class="btn btn-primary position-absolute custom-position" (click)="selectTheme(undefined)" [title]="t('add')">
@@ -130,4 +144,5 @@
   </ng-template>
 
 
+  </details>
 </ng-container>
