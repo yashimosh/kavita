@@ -4,52 +4,89 @@
   @let sideNavCollapsed = navService.sideNavCollapsedSignal();
 
   @if (accountService.currentUser()) {
-    <div class="side-nav-container no-donate"
+    <div class="side-nav-container no-donate read-side"
          [class.closed]="sideNavCollapsed"
          [class.hidden]="!sideNavVisible">
       <div class="side-nav">
 
-        <app-side-nav-item icon="fa-home" [title]="t('home')" link="/home/" />
-        <app-side-nav-item icon="fa-book" title="All Books" link="/library/1/" [comparisonMethod]="'startsWith'" />
+        @if (sideNavCollapsed) {
+          <!-- Collapsed: one icon per place -->
+          <nav class="rs-rail" aria-label="Main">
+            <a class="dark-exempt" routerLink="/home" routerLinkActive="is-on" title="Today"><i class="fa-solid fa-house" aria-hidden="true"></i></a>
+            <a class="dark-exempt" routerLink="/library/1" routerLinkActive="is-on" title="Library"><i class="fa-solid fa-book" aria-hidden="true"></i></a>
+            <a class="dark-exempt" routerLink="/shelves" routerLinkActive="is-on" [routerLinkActiveOptions]="{exact: true}" title="Shelves"><i class="fa-solid fa-bars-staggered" aria-hidden="true"></i></a>
+            @for (shelf of shelves(); track shelf.id) {
+              <a class="dark-exempt rs-initial" [routerLink]="['/shelves', shelf.id]" routerLinkActive="is-on" [title]="shelf.title">{{ shelf.title.charAt(0) }}</a>
+            }
+          </nav>
+        } @else {
 
-        @if (!sideNavCollapsed) {
-          <div class="nav-section-label">My Shelves</div>
-        }
-
-        @if (shelves$ | async; as shelves) {
-          @for (shelf of shelves; track shelf.id) {
-            <app-side-nav-item
-              icon="fa-layer-group"
-              [title]="shelf.title"
-              [link]="'/shelves/' + shelf.id" />
+          <!-- Books in progress -->
+          @if (reading().length > 0) {
+            <section class="rs-section">
+              <h2 class="rs-head"><span>Reading</span></h2>
+              <ul class="rs-reading">
+                @for (s of reading(); track s.id) {
+                  @let p = s.pages > 0 ? Math.round(100 * s.pagesRead / s.pages) : 0;
+                  <li>
+                    <a class="dark-exempt" [routerLink]="['/library', s.libraryId, 'series', s.id]" routerLinkActive="is-on" [title]="s.name">
+                      <img [src]="imageService.getSeriesCoverImage(s.id)" alt="" loading="lazy" />
+                      <span class="rs-book">
+                        <span class="rs-book-title">{{ s.name }}</span>
+                        <span class="rs-track" aria-hidden="true"><i [style.width.%]="p"></i></span>
+                      </span>
+                    </a>
+                  </li>
+                }
+              </ul>
+            </section>
           }
-        }
 
-        @if (!sideNavCollapsed) {
-          <button class="nav-new-shelf-btn" (click)="openNewShelf()">
-            <i class="fa fa-plus"></i> New Shelf
-          </button>
-        }
+          <!-- Shelves -->
+          <section class="rs-section">
+            <h2 class="rs-head">
+              <a class="dark-exempt" routerLink="/shelves">Shelves</a>
+              <button type="button" class="rs-add" (click)="openNewShelf()" title="New shelf" aria-label="New shelf"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+            </h2>
 
+            @if (showNewShelfModal) {
+              <div class="rs-new">
+                <input class="form-control form-control-sm" [(ngModel)]="newShelfTitle" placeholder="Shelf name" aria-label="Shelf name"
+                       (keyup.enter)="createShelf()" (keyup.escape)="closeNewShelf()" autofocus />
+                <div class="rs-new-actions">
+                  <button class="btn btn-primary btn-sm" type="button" (click)="createShelf()" [disabled]="!newShelfTitle.trim()">Create</button>
+                  <button class="btn btn-secondary btn-sm" type="button" (click)="closeNewShelf()">Cancel</button>
+                </div>
+              </div>
+            }
+
+            <ul class="rs-shelves">
+              @for (shelf of shelves(); track shelf.id) {
+                <li>
+                  <a class="dark-exempt" [routerLink]="['/shelves', shelf.id]" routerLinkActive="is-on">
+                    <span class="rs-name">{{ shelf.title }}</span>
+                    <span class="rs-count">{{ shelf.itemCount }}</span>
+                  </a>
+                </li>
+              } @empty {
+                <li class="rs-empty">No shelves yet.</li>
+              }
+            </ul>
+          </section>
+
+          <!-- Footer: things you do, not places you go -->
+          <footer class="rs-foot">
+            <button type="button" (click)="uploadBook()"><i class="fa-solid fa-arrow-up-from-bracket" aria-hidden="true"></i>Add a book</button>
+            <button type="button" (click)="scheme.cycle()"><i class="fa-solid fa-circle-half-stroke" aria-hidden="true"></i>{{ schemeLabel() }}</button>
+            <a class="dark-exempt" routerLink="/settings" fragment="account"><i class="fa-solid fa-gear" aria-hidden="true"></i>Settings</a>
+          </footer>
+        }
       </div>
     </div>
   }
 
   @if (breakpointService.isTabletOrBelow()) {
     <div class="side-nav-overlay" (click)="toggleNavBar()" [class.closed]="sideNavCollapsed"></div>
-  }
-
-  @if (showNewShelfModal) {
-    <div class="shelf-modal-backdrop" (click)="closeNewShelf()"></div>
-    <div class="shelf-modal">
-      <h6>New Shelf</h6>
-      <input class="form-control form-control-sm mb-2" [(ngModel)]="newShelfTitle"
-             placeholder="Shelf name" (keyup.enter)="createShelf()" autofocus />
-      <div class="d-flex gap-2">
-        <button class="btn btn-primary btn-sm" (click)="createShelf()">Create</button>
-        <button class="btn btn-outline-secondary btn-sm" (click)="closeNewShelf()">Cancel</button>
-      </div>
-    </div>
   }
 
 </ng-container>
