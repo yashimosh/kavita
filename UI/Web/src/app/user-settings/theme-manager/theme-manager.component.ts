@@ -1,3 +1,4 @@
+import {ReadSchemeService} from '../../_services/read-scheme.service';
 import {ChangeDetectionStrategy, ChangeDetectorRef, Component, computed, DestroyRef, inject,} from '@angular/core';
 import {ToastrService} from 'ngx-toastr';
 import {distinctUntilChanged, tap} from 'rxjs';
@@ -41,6 +42,7 @@ interface ThemeContainer {
     ReactiveFormsModule, LoadingComponent, FileDragAndDropUploadComponent]
 })
 export class ThemeManagerComponent {
+  protected readonly scheme = inject(ReadSchemeService);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly themeService = inject(ThemeService);
   protected readonly accountService = inject(AccountService);

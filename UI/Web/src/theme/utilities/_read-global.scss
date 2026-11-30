@@ -255,3 +255,12 @@ app-profile .kplus-badge { background: var(--read-yellow) !important; color: var
 
 // Menus and lists are navigation, not text links: no underline
 .side-nav-container a, .side-nav-item, nav a, .list-group a, .list-group-item, .dropdown-menu a, .jump-bar a, .breadcrumb a, .card a, .card-title a { text-decoration: none !important; }
+
+
+// Step trackers (admin import flows): labels never break mid-word
+.bs4-order-tracking .step { word-break: normal; overflow-wrap: normal; hyphens: auto; font-size: 0.75rem; line-height: 1.25; }
+// Accordion rows (announcements, settings): title shrinks, chevron and badges stay on the same line
+.accordion-button { flex-wrap: nowrap !important; gap: 0.5rem;
+  > *:first-child { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; }
+  .badge { flex: none; }
+}
