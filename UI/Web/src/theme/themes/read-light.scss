@@ -10,10 +10,17 @@
   --read-chip: #E6E6E3;
   --read-line: #D6D6D3;
   --read-fg: #0A0A0A;
-  --read-sub: #686868;
+  --read-sub: #5E5E5E;
+  --read-on-primary: #FFFFFF;
   --read-grain-opacity: .3;
 
   --color-scheme: light;
+  --bs-success-rgb: 10, 10, 10;
+  --charts-palette3: #6E6E6E;
+  --charts-palette4: #B5B5B5;
+  --charts-palette6: #0A0A0A;
+  --charts-palette7: #D6D6D3;
+  --dropdown-icon-white: url("data:image/svg+xml,%3csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3e%3cpath fill=%27none%27 stroke=%27%230A0A0A%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27 stroke-width=%272%27 d=%27m2 5 6 6 6-6%27/%3e%3c/svg%3e");
   --theme-color: #EDEDEB;
 
   --elevation-layer0: rgba(0,0,0,0);
@@ -85,7 +92,7 @@
   --btn-focus-boxshadow-color: rgba(10,10,10,.25);
   --btn-fa-icon-color: var(--read-fg);
   --btn-disabled-bg-color: var(--read-chip);
-  --btn-disabled-text-color: #8A8A8A;
+  --btn-disabled-text-color: #5E5E5E;
   --btn-disabled-border-color: var(--read-chip);
   --btn-actions-hover-bg: rgba(0,0,0,.07);
 

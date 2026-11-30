@@ -22,6 +22,7 @@
   --read-line: #2A2A2A;
   --read-fg: #FFFFFF;
   --read-sub: #9A9A9A;
+  --read-on-primary: var(--read-ink);   // text on --primary-color surfaces
 
   // ---- corners ----
   --r1: 2px;
@@ -38,10 +39,12 @@
   --read-grain-opacity: .5;
 
   // ---- Kavita variables mapped onto the above ----
-  --primary-color: var(--read-yellow);
-  --primary-color-dark-shade: #D9CB00;
-  --primary-color-darker-shade: #BFB300;
-  --primary-color-darkest-shade: #8F8600;
+  // Kavita uses --primary-color for text, icons and borders all over; yellow is reserved for buttons and
+  // the Continue card (set explicitly), so primary = body colour.
+  --primary-color: var(--read-fg);
+  --primary-color-dark-shade: #D6D6D6;
+  --primary-color-darker-shade: #BDBDBD;
+  --primary-color-darkest-shade: #9A9A9A;
   --error-color: var(--read-red);
   --error-accent-color: var(--read-red);
   --body-text-color: var(--read-fg);
@@ -177,13 +180,30 @@
   --accent-bg-color: var(--read-card);
   --accent-text-color: var(--read-sub);
 
-  --card-bg-color: transparent;
+  --card-bg-color: var(--read-card);   // surfaces; book-cover cards are made transparent in _read-global
   --card-text-color: var(--read-fg);
   --card-border-color: transparent;
   --card-border-radius: var(--r1);
   --card-progress-bar-color: var(--read-red);
   --card-overlay-hover-bg-color: rgba(10, 10, 10, .45);
   --card-body-bg-color: transparent;
+  --mobile-series-img-background: false;
+  --success-color: var(--read-fg);
+  --bs-success: var(--read-fg);
+  --charts-palette1: #F2E200;
+  --charts-palette2: #E3261C;
+  --charts-palette3: #9A9A9A;
+  --charts-palette4: #D6D6D6;
+  --charts-palette5: #5E5E5E;
+  --charts-palette6: #FFFFFF;
+  --charts-palette7: #3A3A3A;
+  --bs-success-rgb: 255, 255, 255;
+  --warning-color: var(--read-yellow);
+  --table-header-text-color: var(--read-fg);
+  --table-body-text-color: var(--read-fg);
+  --table-header-bg-color: var(--read-card);
+  --table-body-bg-color: transparent;
+  --table-body-striped-bg-color: var(--read-card);
   --card-hover-bg-color: var(--read-card);
   --card-progress-height: 0.25rem;
 

@@ -99,3 +99,156 @@ body:has(app-manga-reader)::after, body:has(app-pdf-reader)::after { display: no
 html, body { background-color: var(--read-bg); }
 // The built-in "Dark" site theme puts Bootstrap's .bg-dark (!important) on <body>
 :root.read-light body.bg-dark { background-color: var(--read-bg) !important; }
+
+
+// Anything painted in the primary colour gets readable text (yellow in dark mode, ink in light mode)
+.badge.bg-primary, .text-bg-primary, .bg-primary.badge, .pill.active, .btn-check:checked + .btn-outline-primary {
+  color: var(--read-on-primary) !important;
+}
+
+// Kavita+ panels (admin): flat, on-palette, readable in both modes
+app-kavita-plus-upsell {
+  --upsell-hero-bg: var(--read-card) !important;
+  --upsell-hero-border: var(--read-line) !important;
+  --upsell-price-card-bg: var(--read-card-2) !important;
+  --upsell-price-card-border: var(--read-line) !important;
+  --upsell-benefit-icon-bg: var(--read-chip) !important;
+  --upsell-faq-separator: var(--read-line) !important;
+  --upsell-brand-icon-color: var(--read-fg) !important;
+}
+app-kavita-plus-audit-entry, app-kavitaplus-diff { --diff-to-bg: var(--read-chip); }
+
+// Disabled text in settings stays readable
+.disabled, .text-muted.opacity-75 { opacity: 1 !important; }
+
+
+/* ======================================================================
+   Audit fixes (2026-11-30): shared causes found on many pages
+   ====================================================================== */
+
+// 1. Links read as links in both modes; yellow is never body text.
+a:not(.dark-exempt):not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link) {
+  color: var(--read-fg); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px;
+  > i { color: inherit; }
+  &:hover { text-decoration-thickness: 2px; }
+}
+.text-primary { color: var(--read-fg) !important; }
+app-setting-item .view-value { color: var(--read-fg); }
+app-setting-item .edit-btn { color: var(--read-sub); text-decoration: underline; text-underline-offset: 3px; }
+.nav-tabs .nav-link { color: var(--read-sub); }
+.nav-tabs .nav-link.active, .nav-tabs .nav-link:hover { color: var(--read-fg); }
+
+// 2. Outline buttons: neutral outline (a thin yellow line on grey was unreadable).
+.btn-outline-primary, .btn-outline-secondary {
+  --bs-btn-color: var(--read-fg); --bs-btn-border-color: var(--read-line);
+  --bs-btn-hover-color: var(--read-fg); --bs-btn-hover-bg: var(--read-chip); --bs-btn-hover-border-color: var(--read-fg);
+  --bs-btn-active-color: var(--read-fg); --bs-btn-active-bg: var(--read-chip);
+  color: var(--read-fg) !important; border-color: var(--read-line) !important; background: transparent;
+  &:hover { background: var(--read-chip) !important; border-color: var(--read-fg) !important; }
+}
+.btn-secondary { background: var(--read-chip); border-color: var(--read-chip); color: var(--read-fg); }
+.btn-secondary:disabled, .btn:disabled { opacity: .55; }
+
+// 3. Switches: soft-square, visible when off.
+.form-switch .form-check-input, .form-check-input[role=switch] {
+  width: 2.5rem; height: 1.375rem; border-radius: var(--r2) !important;
+  background-color: var(--read-chip); border: 1px solid var(--read-sub);
+  --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%27-4 -4 8 8%27%3e%3crect x=%27-3%27 y=%27-3%27 width=%276%27 height=%276%27 rx=%271%27 fill=%27%23888%27/%3e%3c/svg%3e");
+  background-image: var(--bs-form-switch-bg);
+  &:checked {
+    background-color: var(--read-fg); border-color: var(--read-fg);
+    --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%27-4 -4 8 8%27%3e%3crect x=%27-3%27 y=%27-3%27 width=%276%27 height=%276%27 rx=%271%27 fill=%27%23F2E200%27/%3e%3c/svg%3e");
+  }
+  &:focus { box-shadow: 0 0 0 2px var(--read-yellow); }
+}
+// 4. Checkboxes / radios visible on every ground.
+.form-check-input:not([role=switch]) {
+  background-color: var(--read-card); border: 1px solid var(--read-sub);
+  &:checked { background-color: var(--read-fg); border-color: var(--read-fg); }
+}
+.form-check-input[type=checkbox] { border-radius: var(--r1); }
+.form-check:not(.form-switch) .form-check-input:checked[type=checkbox], .form-check-input:checked[type=checkbox]:not([role=switch]) {
+  background-image: url("data:image/svg+xml,%3csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 20 20%27%3e%3cpath fill=%27none%27 stroke=%27%23F2E200%27 stroke-linecap=%27square%27 stroke-width=%273%27 d=%27m6 10 3 3 6-6%27/%3e%3c/svg%3e");
+}
+
+// 5. Notice boxes: palette only (was orange).
+.alert {
+  --bs-alert-color: var(--read-fg); --bs-alert-bg: var(--read-card); --bs-alert-border-color: var(--read-line);
+  color: var(--read-fg) !important; background: var(--read-card) !important; border: 1px solid var(--read-line) !important;
+  border-left: 4px solid var(--read-yellow) !important; border-radius: var(--r2);
+  strong, b { color: var(--read-fg); }
+}
+
+// 6. Badges and pills: soft-square, on-palette.
+.badge, .rounded-pill:not(img):not(.avatar) { border-radius: var(--r1) !important; }
+.badge.bg-success, .text-bg-success { background: var(--read-fg) !important; color: var(--read-bg) !important; }
+.bg-success:not(.badge) { background: var(--read-fg) !important; }
+
+// 7. Tables (settings): footer and rows follow the ground.
+.datatable-footer, .ngx-datatable.bootstrap .datatable-footer {
+  background: var(--read-card) !important; color: var(--read-fg) !important; border-radius: 0 0 var(--r2) var(--r2);
+  .page-count, .datatable-pager a { color: var(--read-fg) !important; }
+}
+.ngx-datatable.bootstrap .datatable-body .datatable-body-row { color: var(--read-fg); }
+
+// 8. Cards on browse pages (genres, people, tags...): white/dark surfaces, no heavy shadow.
+.card { border-radius: var(--r3); box-shadow: none !important; }
+app-entity-card .card, app-entity-card .card-item-container { background: transparent; }
+.card-detail-layout .grid .card, app-person-card .card, app-browse-genre-card .card, app-browse-tag-card .card { background: var(--read-card); }
+
+// 9. A–Z jump strip: readable; hidden on phones (it covered the covers).
+.jump-bar .btn, .jump-bar a { color: var(--read-sub) !important; text-decoration: none !important; }
+.jump-bar .btn:hover, .jump-bar a:hover { color: var(--read-fg) !important; }
+@media (max-width: 767px) { .jump-bar { display: none !important; } }
+
+// 10. Selects show their arrow in light mode too.
+:root.read-light .form-select {
+  background-image: url("data:image/svg+xml,%3csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3e%3cpath fill=%27none%27 stroke=%27%230A0A0A%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27 stroke-width=%272%27 d=%27m2 5 6 6 6-6%27/%3e%3c/svg%3e") !important;
+}
+
+// 11. Settings: section list looks the same in both modes; no extra menu button on desktop.
+.side-nav-container.preference {
+  background: transparent !important; border: 0 !important; border-right: 1px solid var(--read-line) !important; border-radius: 0 !important;
+  .side-nav-header { font-family: var(--read-mono); font-size: 0.6875rem; letter-spacing: .06em; text-transform: uppercase; color: var(--read-sub); }
+}
+@media (min-width: 992px) { .navbar .side-nav-toggle { display: none !important; } }
+
+// 12. Phones: nothing hides under the bottom tab bar.
+@media (max-width: 767px) {
+  body:has(app-read-tabbar) .companion-bar,
+  body:has(app-read-tabbar) .main-container,
+  body:has(app-read-tabbar) .container-fluid { padding-bottom: 6.5rem !important; }
+}
+
+// 13. Card placeholders for books without a cover stay visible in dark mode.
+.cover-name { color: var(--read-fg) !important; opacity: .55; }
+
+// Readers keep their own page colours: links there follow the reader's text colour, not the app's.
+app-book-reader a:not(.btn), app-pdf-reader a:not(.btn), app-manga-reader a:not(.btn),
+app-book-reader a.btn-link { color: inherit !important; }
+
+// Book covers without art: a visible frame on any ground
+.cover, .card-item-container .overlay { box-shadow: inset 0 0 0 1px var(--read-line); }
+
+// Leftover coloured badges/dots/logos from Kavita: on-palette
+.text-success, .online, .status-online, .bg-success-subtle { color: var(--read-fg) !important; }
+app-external-rating img, app-profile-image .default-image, app-profile-image svg { filter: grayscale(1); }
+app-profile { --reads-badge-bg: var(--read-fg); }
+app-profile .reads-badge { color: var(--read-bg) !important; }
+app-profile .kplus-badge { background: var(--read-yellow) !important; color: var(--read-ink) !important; }
+
+// Switch knob: sized and placed explicitly (Kavita puts some switches outside .form-switch)
+.form-switch .form-check-input, .form-check-input[role=switch] {
+  background-image: var(--bs-form-switch-bg) !important;
+  background-repeat: no-repeat !important; background-size: contain !important; background-position: left center !important;
+  margin-right: 0.625rem; flex: none;
+  transition: background-position .15s ease-in-out, background-color .15s;
+  &:checked { background-position: right center !important; }
+}
+
+// Dark mode: the "on" switch is white, so its knob is black (yellow on white is too faint)
+:root:not(.read-light) .form-switch .form-check-input:checked,
+:root:not(.read-light) .form-check-input[role=switch]:checked { --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%27-4 -4 8 8%27%3e%3crect x=%27-3%27 y=%27-3%27 width=%276%27 height=%276%27 rx=%271%27 fill=%27%230A0A0A%27/%3e%3c/svg%3e"); }
+
+// Icons inside buttons follow the button text (Kavita paints icons in the primary colour)
+.btn i, button i, .cont-btn i { color: inherit; }

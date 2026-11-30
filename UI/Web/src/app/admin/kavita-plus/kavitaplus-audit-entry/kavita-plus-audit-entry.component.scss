@@ -1,7 +1,7 @@
 :host {
   --accordion-body-bg: var(--elevation-layer3);
   --diff-from-color: var(--text-muted-color);
-  --diff-to-bg: rgba(74, 198, 148, 0.12);
+  --diff-to-bg: var(--read-chip);
   --error-bg: rgba(220, 53, 69, 0.12);
   display: contents;
 }

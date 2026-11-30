@@ -12,8 +12,8 @@
   }
 
   &.selected {
-    background: rgba(74, 198, 148, 0.10);
-    border-color: rgba(74, 198, 148, 0.55);
+    background: var(--read-chip);
+    border-color: var(--read-fg);
   }
 }
 

@@ -29,7 +29,8 @@
 }
 .progress-bar {
     // NOTE: We have to override due to theme variables not being available
-    background-color: #3B9E76;
+    background-color: var(--read-yellow);
+    color: var(--read-ink);
 }
 
 $pagination-color: transparent;

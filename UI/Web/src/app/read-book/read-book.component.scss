@@ -61,3 +61,7 @@ h1 { font-family: var(--read-display); font-weight: 400; letter-spacing: -0.02em
   font-family: var(--read-mono); font-size: 0.625rem; font-weight: 400; text-transform: uppercase; }
 .manage { margin-top: 2rem; font-size: 0.8125rem; a { color: var(--read-sub); } }
 .loading { text-align: center; padding: 4rem 0; }
+
+.dl ::ng-deep .btn { width: 2.75rem; height: 2.75rem; padding: 0; border: 1px solid var(--read-line); border-radius: var(--r2); background: transparent; color: var(--read-fg); display: inline-grid; place-items: center; }
+.dl ::ng-deep .btn:hover { background: var(--read-chip); }
+.actions .btn-secondary { border: 1px solid var(--read-line); background: transparent; }
