@@ -1,7 +1,7 @@
 import {ChangeDetectionStrategy, Component, computed, inject, OnInit, signal} from '@angular/core';
 import {HttpClient} from '@angular/common/http';
 import {RouterLink} from '@angular/router';
-import {environment} from 'src/environments/environment';
+import {environment} from '../../../../environments/environment';
 import {AccountService} from '../../../_services/account.service';
 import {READ_WORDS_PER_PAGE, ReadNowService} from '../../../_services/read-now.service';
 import {SeriesService} from '../../../_services/series.service';

@@ -8,6 +8,8 @@ import {ScrobbleReadStatusPipe} from "./scrobble-read-status.pipe";
 import {ScrobbleProviderNamePipe} from "./scrobble-provider-name.pipe";
 import {UtcToLocalTimePipe} from "./utc-to-local-time.pipe";
 import {AuditStatus} from "../_models/kavitaplus/audit-status.enum";
+import {MetadataProvider} from "../_models/kavitaplus/metadata-provider.enum";
+import {MetadataProviderTitlePipe} from "./metadata-provider-title.pipe";
 
 const PREFIX = 'kavita-plus-event-description-pipe';
 
@@ -21,11 +23,16 @@ export class KavitaPlusEventDescriptionPipe implements PipeTransform {
   private readonly providerNamePipe = new ScrobbleProviderNamePipe();
   private readonly utcToLocalTimePipe = new UtcToLocalTimePipe();
   private readonly translocoService = inject(TranslocoService);
+  private readonly metadataProviderTitlePipe = new MetadataProviderTitlePipe();
   private readonly entityTitleService = inject(EntityTitleService);
 
   transform(entry: KavitaPlusAuditEntry): string {
     const sd = entry.scrobbleDetails;
     if (sd) {
+      if (entry.eventType === KavitaPlusEventType.ScrobbleEventSkipped) {
+        return '';
+      }
+
       switch (sd.scrobbleEventType) {
         case ScrobbleEventType.ChapterRead: {
           // Note: there can be a discrepancy where creation event says Ch 2 and Sent event says Vol 0 Ch 2 due to
@@ -58,10 +65,17 @@ export class KavitaPlusEventDescriptionPipe implements PipeTransform {
 
     if (entry.eventType === KavitaPlusEventType.ChapterCoverUpdated) {
       return this.translocoService.translate(`${PREFIX}.chapter-cover-updated`, {chapter: entry.metadataExtras!.issueNumber});
+    } else if (entry.eventType === KavitaPlusEventType.VolumeCoverUpdated) {
+      return this.translocoService.translate(`${PREFIX}.volume-cover-updated`, {volume: entry.metadataExtras!.volumeNumber});
     } else if (entry.eventType === KavitaPlusEventType.CoverUpdated) {
       return this.translocoService.translate(`${PREFIX}.series-cover-updated`);
     } else if (entry.eventType === KavitaPlusEventType.SeriesMatchFixed) {
       return this.translocoService.translate(`${PREFIX}.series-match-fixed`, {matchName: entry.matchDetails?.matchedName});
+    } else if (entry.eventType === KavitaPlusEventType.SeriesMetadataProviderOverrideSet && entry.matchDetails) {
+      return this.translocoService.translate(`${PREFIX}.metadata-provider-changed`, {
+        previousProvider: this.metadataProviderTitlePipe.transform(entry.matchDetails.previousProvider),
+        newProvider: this.metadataProviderTitlePipe.transform(entry.matchDetails.newProvider),
+      });
     } else if (entry.eventType === KavitaPlusEventType.CollectionSynced && entry.syncDetails) {
       return this.translocoService.translate(`${PREFIX}.collection-synced`, {
         collectionName: entry.syncDetails.collectionName,
@@ -131,4 +145,5 @@ export class KavitaPlusEventDescriptionPipe implements PipeTransform {
 
     return '';
   }
+
 }

@@ -17,7 +17,6 @@
         "title": "Sign in to your account",
         "username": "{{common.username}}",
         "password": "{{common.password}}",
-        "password-validation": "{{validation.password-validation}}",
         "forgot-password": "Forgot Password?",
         "submit": "Sign in",
         "oidc": "OpenID Connect"
@@ -53,7 +52,6 @@
         "behavior-title": "Behavior",
         "other-field-required": "{{validation.other-field-required}}",
         "other-field-invalid": "{{validation.other-field-invalid}}",
-        "invalid-uri": "{{validation.invalid-uri}}",
         "tls-required": "The OIDC provider must use tls (https)",
         "checking-authority": "Checking if the authority is valid, please be patient...",
         "manual-save-label": "Changing provider settings requires a manual save",
@@ -114,7 +112,9 @@
         "add-auth-key": "New",
         "description": "An Auth Key is like a password. Rotating it will invalidate any existing clients.",
         "copy-key": "{{common.copy}}",
-        "clients-opds-error": "Failed to load OPDS url for key: {{key}}"
+        "clients-opds-error": "Failed to load OPDS url for key: {{key}}",
+        "no-data": "{{common.no-data}}",
+        "no-data-description": "You have no authorization keys yet."
     },
 
     "create-auth-key": {
@@ -123,7 +123,6 @@
         "name-label": "Name",
         "key-length-label": "Key Length",
         "expiration-label": "Expiration",
-        "required-field": "{{validation.required-field}}",
         "total-key-length": "Total Key Length: {{length}}",
         "cancel": "{{common.cancel}}",
         "close": "{{common.close}}",
@@ -150,7 +149,6 @@
         "edit": "{{common.edit}}",
         "close": "{{common.close}}",
         "username": "{{common.username}}",
-        "required": "{{validation.required-field}}",
         "email": "{{common.email}}",
         "invalid-email-warning": "A non-valid email will block some functionalities of Kavita",
         "warning-read-only": "Read Only accounts have limited permissions",
@@ -165,34 +163,6 @@
         "identity-provider-tooltip": "Kavita users are never synced with OIDC accounts.",
         "libraries-label": "{{common.libraries}}",
         "roles-label": "{{common.roles}}"
-    },
-
-    "user-scrobble-history": {
-        "title": "Scrobble History",
-        "description": "Here you will find any scrobble events linked with your account. In order for events to exist, you must have an active scrobble provider configured. All events that have been processed will clear after a month. If there are non-processed events, it is likely these cannot form matches upstream. Please reach out to your admin to get them corrected.",
-        "not-read-warning": "Upstream providers will always keep the highest number",
-        "filter-label": "{{common.filter}}",
-        "provider-header": "Provider",
-        "created-header": "Created",
-        "last-modified-header": "Last Modified",
-        "type-header": "Type",
-        "series-header": "Series",
-        "data-header": "Data",
-        "is-processed-header": "Is Processed",
-        "select-all-label": "Select all",
-        "delete-selected-label": "Delete selected",
-        "no-data": "{{common.no-data}}",
-        "volume-and-chapter-num": "Volume {{v}} Chapter {{n}}",
-        "volume-num": "{{entity-title.volume-num}}",
-        "chapter-num": "{{entity-title.chapter-num}}",
-        "rating": "Rating {{r}}",
-        "not-applicable": "Not Applicable",
-        "processed": "Processed",
-        "not-processed": "Not Processed",
-        "special": "{{entity-title.special}}",
-        "token-expired": "Your AniList token is Expired! Scrobbling events will not process until you renew on Accounts page.",
-        "scrobbling-disabled": "Scrobbling is disabled on your Account Settings.",
-        "read-status-update": "Status: {{status}}"
     },
 
     "scrobble-event-type-pipe": {
@@ -218,8 +188,7 @@
         "close": "{{common.close}}",
         "save": "{{common.save}}",
         "delete": "{{common.delete}}",
-        "min-length": "Review must be at least {{count}} characters",
-        "required": "{{validation.required-field}}"
+        "min-length": "Review must be at least {{count}} characters"
     },
 
     "review-card-modal": {
@@ -344,6 +313,7 @@
         "title": "Scrobble Holds",
         "description": "This is a user-managed list of Series that will not be scrobbled to upstream providers. You can remove a series at any time and the next scrobble-able event (reading progress, rating, want to read status) will trigger scrobbling.",
         "no-data": "{{typeahead.no-data}}",
+        "no-data-description": "You don't have any series on hold. Series you place on hold will appear here.",
         "series-name-header": "{{manage-matched-metadata.series-name-header}}",
         "created-header": "{{manage-media-issues.created-header}}",
         "delete-label": "{{common.remove}}"
@@ -454,7 +424,8 @@
         "add": "{{common.add}}",
         "delete": "{{common.delete}}",
         "edit": "{{common.edit}}",
-        "no-data": "{{typeahead.no-data}}",
+        "no-data": "{{common.no-data}}",
+        "no-data-description": "You have no email-based devices setup yet.",
         "actions-header": "{{manage-users.actions-header}}",
         "warning": "Warning",
         "client-devices-header": "Client Devices",
@@ -476,9 +447,7 @@
         "email-tooltip": "This email will be used to accept the file via Send To",
         "save": "{{common.save}}",
         "close": "{{common.close}}",
-        "cancel": "{{common.cancel}}",
-        "required-field": "{{validation.required-field}}",
-        "valid-email": "{{validation.valid-email}}"
+        "cancel": "{{common.cancel}}"
     },
 
     "client-device-card": {
@@ -502,7 +471,6 @@
         "confirm-password-label": "Confirm Password",
         "reset": "{{common.reset}}",
         "save": "{{common.save}}",
-        "required-field": "{{validation.required-field}}",
         "passwords-must-match": "Passwords must match",
         "permission-error": "You do not have permission to change your password. Reach out to the admin of the server."
     },
@@ -511,8 +479,7 @@
         "username-label": "{{common.username}}",
         "new-username-label": "New Username",
         "reset": "{{common.reset}}",
-        "save": "{{common.save}}",
-        "required-field": "{{validation.required-field}}"
+        "save": "{{common.save}}"
     },
 
     "change-email": {
@@ -527,8 +494,6 @@
         "invite-url-label": "Invite Url",
         "invite-url-tooltip": "Copy this and paste in a new tab",
         "has-invalid-email": "It looks like you do not have a valid email set. Change email will require the admin to send you a link to complete this action.",
-        "required-field": "{{validation.required-field}}",
-        "valid-email": "{{validation.valid-email}}",
         "reset": "{{common.reset}}",
         "save": "{{common.save}}"
     },
@@ -718,7 +683,7 @@
         "just-now": "just now",
         "min-ago": "a minute ago",
         "mins-ago": "{{value}} minutes ago",
-        "hour-ago": "a hour ago",
+        "hour-ago": "an hour ago",
         "hours-ago": "{{value}} hours ago",
         "day-ago": "a day ago",
         "days-ago": "{{value}} days ago",
@@ -796,7 +761,8 @@
         "spin-off": "Spin Off",
         "parent": "Parent",
         "edition": "Edition",
-        "annual": "Annual"
+        "annual": "Annual",
+        "cameo": "Cameo"
     },
 
     "publication-status-pipe": {
@@ -872,8 +838,6 @@
         "title": "Password Reset",
         "description": "Enter the email of your account. Kavita will send you an email if a valid one is on file, otherwise ask the admin to reset your password.",
         "email-label": "{{common.email}}",
-        "required-field": "{{validation.required-field}}",
-        "valid-email": "{{validation.valid-email}}",
         "submit": "{{common.submit}}"
     },
 
@@ -951,7 +915,6 @@
         "close": "{{common.close}}",
         "description": "Invite a user to your server by entering their email. They'll receive an email to create an account. For this to work you must have the Host Name and Email setting fields set in the <a href=\"/settings#admin-email\" rel=\"noopener noreferrer\" target=\"_blank\">Email</a> tab, otherwise a link will be presented to you to setup on the user's behalf.<br/><br/>The email is not required to be valid.",
         "email": "{{common.email}}",
-        "required-field": "{{common.required-field}}",
         "setup-user-title": "User invited",
         "setup-user-description": "You can use the following link below to setup the account for your user or use the copy button. You may need to log out before using the link to register a new user.",
         "setup-user-account": "Setup user's account",
@@ -983,7 +946,6 @@
         "email-help": "This is the email registered with Stripe",
         "license-help": "For your security, the stored key is encrypted on disk, re-enter it to update.",
         "help-label": "{{common.help}}",
-        "required-field-validation": "{{validation.required-field}}",
         "license-length-validation": "License key is expected to be 19 characters long",
         "license-format-validation": "License is expected to be formatted as: XXXX-XXXX-XXXX-XXXX",
         "discord-format-validation": "Discord ID expected to be 19 number user id",
@@ -1218,6 +1180,13 @@
         "support-label": "Help"
     },
 
+    "register-license": {
+        "k+-already-registered-header": "License already registered",
+        "k+-license-overwrite": "This license is already registered to a different server. Are you sure you want to overwrite? This will deregister the other server.",
+        "overwrite": "Overwrite",
+        "cancel": "{{common.cancel}}"
+    },
+
     "discord-connect-card": {
         "connect-title": "Connect Discord",
         "connect-subtitle": "Access exclusive channels and show your flair",
@@ -1278,7 +1247,9 @@
         "all-status-label": "All",
         "dont-match-label": "Don't Match",
         "no-data": "{{common.no-data}}",
-        "match-alt": "Match {{seriesName}}"
+        "match-alt": "Match {{seriesName}}",
+        "total-matched-label": "Total Matched",
+        "total-count": "Total: {{count}}"
     },
 
     "manage-user-tokens": {
@@ -1292,12 +1263,14 @@
     },
 
     "manage-metadata-settings": {
-        "k+-warning": "The settings below are shared with those found on the K+ page. You may change them in either location",
+        "k+-warning": "The settings below are shared with those found on the K+ page. You may change them in either location.",
         "export-settings": "Export",
-        "export-tooltip": "Export your blacklist and whitelist, age rating, and field mappings",
+        "export-tooltip": "Export your blacklist and whitelist, age rating, and field mappings.",
         "export-file-name": "Kavita Metadata Settings Export.json",
         "import-settings": "Import",
-        "import-tooltip": "Import your or someone else's settings",
+        "import-tooltip": "Import your or someone else's settings.",
+        "run-metadata-mappings": "Run Metadata Mappings",
+        "run-metadata-mappings-tooltip": "Process series through your metadata mappings. This may take a while and consume more resources.",
         "description": "Kavita+ has the ability to download and write some limited metadata to the Database. This page allows for you to toggle what is in scope.",
         "enabled-label": "Enable Metadata Download",
         "enabled-tooltip": "Allow Kavita to download metadata and write to it's database.",
@@ -1305,6 +1278,10 @@
         "summary-tooltip": "Allow Summary to be written when the field is unlocked.",
         "localized-name-label": "Localized Series Name",
         "localized-name-tooltip": "Allow Localized Name to be written when the field is unlocked. Kavita will attempt to make the best guess.",
+        "name-label": "Series Name",
+        "name-tooltip": "Allow the Series Name to be written when the field is unlocked. The name on disk is still used to keep the series matched during scans.",
+        "enable-age-rating-label": "Age Rating",
+        "enable-age-rating-tooltip": "Allow Age Rating to be written when the field is unlocked. Kavita will always take the highest from mapping controls.",
         "derive-publication-status-label": "Publication Status",
         "derive-publication-status-tooltip": "Allow Publication Status to be derived from Total Chapter/Volume counts.",
         "enable-relations-label": "Relationships",
@@ -1338,6 +1315,9 @@
         "whitelist-tooltip": "Only allow a string in this list from being written for <b>Tags</b>. Ensure they are comma-separated.",
         "age-rating-mapping-title": "Age Rating Mapping",
         "age-rating-mapping-description": "Any strings on the left, if found in either Genre or Tags, will set the Age Rating on the Series. Matching is normalized and case-insensitive, the highest age rating is used.",
+        "external-age-rating-header": "Provider Age Rating Mapping",
+        "external-age-rating-description": "Map a raw content rating string from a metadata provider to an Age Rating. Kavita+ will already map for you. This is additive, highest Age Rating will always win.",
+        "external-age-rating-label": "Provider Content Rating",
         "genre": "Genre",
         "tag": "Tag",
         "remove-source-tag-label": "Remove Source Tag",
@@ -1357,7 +1337,33 @@
         "people-header": "People",
         "tags-header": "Tags",
         "source-genre-tags-placeholder": "Source genre/tag",
-        "dest-genre-tags-placeholder": "Destination genre/tag"
+        "dest-genre-tags-placeholder": "Destination genre/tag",
+        "volume-header": "Volume",
+        "enable-volume-cover-label": "Volume Cover",
+        "enable-volume-cover-tooltip": "Allow Kavita to set Volume covers",
+
+        "language-header": "Language",
+        "language-description": "Setup the priority order of languages that Kavita uses when setting Series Name/LocalizedName. You can add overrides just for specific libraries. Note that Localized Name will not always write if it will affect Series with 2 separate filenames.",
+        "global-series-name-language-label": "Name",
+        "global-series-name-language-tooltip": "Determines the order in which series name is prioritized. Separate BCP47 language codes with a semicolon. i.e. en;ja-Latn;ja. Use {Native} for the provider's native (original-script) title or {Romaji} for its romanized title, regardless of language.",
+        "global-series-name-localized-language-label": "Localized Name",
+        "global-series-name-localized-language-tooltip": "Determines the order in which series localized name is prioritized. Separate BCP47 language codes with a semicolon. i.e. en;ja-Latn;ja. Use {Native} for the provider's native (original-script) title or {Romaji} for its romanized title, regardless of language.",
+        "native-title-token-label": "Native title (original script)",
+        "romaji-title-token-label": "Romanized title",
+        "language-library-override-header": "Library Overrides",
+        "language-library-override-description": "A library override fully replaces the global order for that library, it does not add to it.",
+        "language-library-override-empty": "No library overrides. All libraries use the global order above.",
+        "language-override-library-label": "Library",
+        "language-override-library-placeholder": "Select a library",
+        "language-override-remove": "Remove override",
+        "language-code-malformed": "Not a valid language code: {{codes}}",
+        "language-code-unknown": "Unrecognized language code: {{codes}}. Double check the spelling, it will still be saved.",
+        "unsaved-changes-invalid": "Changes are not being saved. Fix the highlighted fields to resume saving.",
+        "add": "{{common.add}}",
+
+        "tag-weight-label": "Filter Tags above weight (Mangabaka only)",
+        "tag-weight-tooltip": "Select a tag weight to filter out after tag mapping. For example, Recurrent will filter out Incidental and Unweighted.",
+        "tag-weight-disabled": "Don't filter tags"
     },
 
     "book-line-overlay": {
@@ -1365,7 +1371,6 @@
         "bookmark": "Bookmark",
         "annotate": "Annotate",
         "close": "{{common.close}}",
-        "required-field": "{{common.required-field}}",
         "bookmark-label": "Bookmark Name",
         "save": "{{common.save}}"
     },
@@ -1413,6 +1418,14 @@
     "page-chapter-label-pipe": {
         "page-only": "— Page {{pageNumber}}",
         "full": "— Page {{pageNumber}}, Chapter \"{{chapterTitle}}\""
+    },
+
+    "tag-weight-title-pipe": {
+        "core": "Core",
+        "defining": "Defining",
+        "recurrent": "Recurrent",
+        "incidental": "Incidental",
+        "unweighted": "Unweighted"
     },
 
     "view-toc-drawer": {
@@ -1473,8 +1486,6 @@
         "username-label": "{{common.username}}",
         "password-label": "{{common.password}}",
         "email-label": "{{common.email}}",
-        "required-field": "{{common.required-field}}",
-        "valid-email": "{{common.valid-email}}",
         "password-validation": "{{validation.password-validation}}",
         "register": "Register",
         "error-label": "Error:"
@@ -1491,7 +1502,6 @@
         "title": "Password Reset",
         "description": "Enter the new password",
         "password-label": "{{common.password}}",
-        "required-field": "{{validation.required-field}}",
         "submit": "{{common.submit}}",
         "password-validation": "{{validation.password-validation}}"
     },
@@ -1503,8 +1513,6 @@
         "email-label": "{{common.email}}",
         "email-tooltip": "Email does not need to be a real address, but provides access to forgot password. It is not sent outside the server unless Kavita emails you.",
         "password-label": "{{common.password}}",
-        "required-field": "{{validation.required-field}}",
-        "valid-email": "{{validation.valid-email}}",
         "password-validation": "{{validation.password-validation}}",
         "register": "Register"
     },
@@ -1577,7 +1585,13 @@
     },
 
     "kavitaplus-activity": {
-        "description": "Reading activity Kavita has synced to external services on your behalf - progress, ratings, and reading status."
+        "description": "Reading activity Kavita has synced to external services on your behalf - progress, ratings, and reading status.",
+        "tab-select-label": "Filter activity",
+        "stats-queue-label": "{{manage-kavitaplus-activity.stats-queue-label}}",
+        "next-scrobble": "{{manage-kavitaplus-activity.next-scrobble}}",
+        "stats-events-label": "{{manage-kavitaplus-activity.stats-events-label}}",
+        "stats-failures-label": "{{manage-kavitaplus-activity.stats-failures-label}}"
+
     },
 
     "manage-kavitaplus-activity": {
@@ -1645,7 +1659,8 @@
     "kavita-plus-audit-entry": {
         "system": "{{manage-kavitaplus-activity.system}}",
         "retry": "Retry",
-        "match": "Match"
+        "match": "Match",
+        "remove-error": "Remove Scrobble Error"
     },
 
     "audit-status-title-pipe": {
@@ -1666,6 +1681,7 @@
         "person": "Person",
         "collection": "Collection",
         "chapter": "Chapter",
+        "volume": "Volume",
         "global": "Global"
     },
 
@@ -1683,7 +1699,8 @@
         "title": "Title",
         "release-date": "Release Date",
         "release-year": "Release Year",
-        "localized-name": "Localized Name"
+        "localized-name": "Localized Name",
+        "name": "Series Name"
     },
 
 
@@ -1695,8 +1712,10 @@
         "review-submitted": "Review submitted",
         "fields-updated": "{{count}} fields updated",
         "chapter-cover-updated": "Cover updated: {{chapter}}",
+        "volume-cover-updated": "Volume cover updated: {{volume}}",
         "series-cover-updated": "Series cover updated",
         "series-match-fixed": "Series matched with {{matchName}}",
+        "metadata-provider-changed": "Metadata Provider changed from {{previousProvider}} to {{newProvider}}",
         "collection-synced": "{{collectionName}}: {{itemCount}} items synced, {{missingCount}} missing",
         "collection-item-added": "Added to {{collectionName}}",
         "person-cover-updated": "Cover updated for {{personName}}",
@@ -1718,11 +1737,13 @@
         "series-blacklisted": "Blacklisted",
         "series-match-fixed": "Match Fixed",
         "series-dont-match-set": "Don't Match Set",
+        "series-metadata-provider-override-set": "Metadata Provider Changed",
         "metadata-fetched": "Metadata Fetched",
         "metadata-updated": "Metadata Updated",
         "cover-updated": "Cover Updated",
         "chapter-metadata-updated": "Chapter Metadata Updated",
         "chapter-cover-updated": "Chapter Cover Updated",
+        "volume-cover-updated": "Volume Cover Updated",
         "person-cover-updated": "Person Cover Updated",
         "person-alias-added": "Person Alias Added",
         "collection-synced": "Collection Synced",
@@ -1749,7 +1770,11 @@
         "series-dont-match": "Series Marked as Do Not Match",
         "scrobble-hold-active": "Series Is on Hold",
         "library-scrobbling-disabled": "Library Scrobbling Disabled",
-        "token-expired": "AniList Token Has Expired"
+        "token-expired": "AniList Token Has Expired",
+        "no-matches": "No matches with enough certainty found to automatically pick",
+        "too-many-matches": "More than one match with high certainty found, manual intervention required",
+        "series-missing-required-ids": "Cannot scrobble as this series is missing required external ids",
+        "chapter-missing-required-ids": "Cannot scrobble as this chapter is missing required external ids"
     },
 
     "reading-progress-status-pipe": {
@@ -1764,7 +1789,7 @@
     "match-series-modal": {
         "title-prefix": "Match",
         "in-kavita": "In Kavita",
-        "description": "Pick a match to rewire Kavita+ metadata and regenerate scrobble events.",
+        "description": "Pick a match to rewire Kavita+ metadata and regenerate scrobble events. Click an edition to get Volume/Chapter level metadata (if applicable).",
         "dont-match-hint": "Use \"Do not match\" to opt this series out entirely.",
         "try": "Try",
         "search": "Search",
@@ -1785,12 +1810,13 @@
         "save": "{{common.save}}",
         "volume-count": "{{match-series-result-item.volume-count}}",
         "chapter-count": "{{match-series-result-item.chapter-count}}",
+        "special-count": "{{match-series-result-item.special-count}}",
         "matched-to": "Currently matched to",
         "searching-against": "Searching against {{provider}}",
-        "selected-desc": "Selected because: {{libraryType}} {{format}}",
-        "library-type": "Library Type:",
-        "format-type": "Format:",
-        "provider-help": "One provider per library type"
+        "change-provider-help": "Choose a different provider to search against for this series",
+        "provider-switch-help": "Results are from {{provider}}. Applying a match will switch this series to {{provider}}",
+        "is-standalone-label": "Is standalone",
+        "is-standalone-tooltip": "Enable if this series represents a single book, and hardcover doesn't have a series entry for it"
     },
 
     "match-series-result-item": {
@@ -1800,15 +1826,24 @@
         "alt-titles": "Alt titles",
         "more-titles": "+{{count}} more",
         "selected-alt": "Selected",
-        "volume-count": "{{ num }} vol",
-        "chapter-count": "{{ num }} ch",
-        "issue-count": "{{ num }} ch"
+        "volume-count": "{{num}} vol",
+        "chapter-count": "{{num}} ch",
+        "special-count": "{{num}} special",
+        "issue-count": "{{num}} ch",
+        "edition-main-count": "{{num}} main",
+        "edition-extra-count": "+{{num}} extra"
     },
 
     "metadata-provider-title-pipe": {
         "hardcover": "Hardcover",
         "mangabaka": "MangaBaka",
         "cbr": "Comic Book Roundup"
+    },
+
+    "recommendation-source-pipe": {
+        "similar": "Similar",
+        "user-based": "Users Liked",
+        "personalized": "For You"
     },
 
     "scrobble-provider-tag-badge": {
@@ -1978,6 +2013,8 @@
         "include-in-search-tooltip": "Should series and any derived information (genres, people, files) from the library be included in search results.",
         "enable-metadata-label": "Enable Metadata (ComicInfo/Epub/PDF)",
         "enable-metadata-tooltip": "Allow Kavita to read metadata files which override filename parsing.",
+        "metadata-provider-label": "Metadata Provider",
+        "metadata-provider-tooltip": "Select the source Kavita pulls metadata from.",
         "remove-prefix-for-sortname-label": "Remove common prefixes for Sort Name",
         "remove-prefix-for-sortname-tooltip": "Kavita will remove common prefixes like 'The', 'A', 'An' from titles for sort name. Does not override set metadata.",
         "inherit-web-links-label": "Inherit web links from first chapter",
@@ -1990,7 +2027,6 @@
         "cancel": "{{common.cancel}}",
         "next": "Next",
         "save": "{{common.save}}",
-        "required-field": "{{validation.required-field}}",
         "file-type-group-label": "File Types",
         "file-type-group-tooltip": "What types of files should Kavita scan for. For example, Archive will include all cb*, zip, rar, etc files.",
         "exclude-patterns-label": "Exclude Patterns",
@@ -2361,7 +2397,7 @@
 
     "manage-scrobble-errors": {
         "title": "Scrobbling Errors",
-        "description": "This table contains issues found during scrobbling. You can clear it at any time and wait for the next scrobble upload to see. If there is an unknown series, you are best correcting the series name or localized series name or adding a weblink for the providers.",
+        "description": "This table contains issues found during scrobbling. You can clear it at any time and wait for the next scrobble upload to see. If there is an unknown series, use the match to correct and enqueue events again.",
         "filter-label": "{{common.filter}}",
         "clear-errors": "Clear Errors",
         "series-header": "Series",
@@ -2369,7 +2405,8 @@
         "comment-header": "Comment",
         "edit-header": "Edit",
         "edit-item-alt": "Edit {{seriesName}}",
-        "no-data": "No issues"
+        "no-data": "No issues",
+        "generic": "There was an unknown error"
     },
 
     "default-date-pipe": {
@@ -2528,7 +2565,8 @@
         "all-libraries": "All Libraries",
         "too-many-libraries": "A lot",
         "sharing-header": "Sharing",
-        "no-data": "There are no other users.",
+        "no-data": "{{common.no-data}}",
+        "no-data-description": "There are no other users.",
         "actions-header": "Actions",
         "pending-tooltip": "This user has not validated their email",
         "identity-provider-oidc-tooltip": "OIDC",
@@ -2549,7 +2587,6 @@
 
     "edit-collection-tags": {
         "title": "Edit {{collectionName}} Collection",
-        "required-field": "{{validation.required-field}}",
         "save": "{{common.save}}",
         "close": "{{common.close}}",
         "cancel": "{{common.cancel}}",
@@ -2565,7 +2602,9 @@
         "last-sync-tooltip": "Kavita syncs daily against upstream collection provider.",
         "source-url-title": "Source Url:",
         "total-series-title": "Total Series:",
-        "missing-series-title": "Missing Series:"
+        "missing-series-title": "Missing Series:",
+        "series-tab": "{{tabs.series-tab}}",
+        "matched-series": "Matched Series:"
     },
 
     "library-recommended": {
@@ -2603,10 +2642,10 @@
         "admin-system": "System",
         "admin-email-history": "Email History",
         "admin-kavitaplus": "License",
-        "admin-matched-metadata": "Matched Metadata",
-        "admin-manage-tokens": "Manage User Tokens",
-        "admin-metadata": "Manage Metadata",
-        "admin-mappings-import": "Metadata Settings",
+        "admin-matched-metadata": "Matched Series",
+        "admin-manage-tokens": "User Tokens",
+        "admin-metadata": "Metadata Controls",
+        "admin-mappings-import": "Metadata Controls",
         "scrobble-holds": "Scrobble Holds",
         "my-activity": "My Activity",
         "account": "Account",
@@ -2622,8 +2661,8 @@
         "cbl-import": "Reading List Manager",
         "remap-rules": "Remap Rules",
         "mal-stack-import": "MAL Stack",
-        "admin-public-metadata": "Manage Metadata",
-        "admin-manage-kavitaplus-activity": "Manage Kavita+ Activity",
+        "admin-public-metadata": "Metadata Controls",
+        "admin-manage-kavitaplus-activity": "Kavita+ Activity",
         "scrobble-settings": "Connections"
     },
 
@@ -2662,7 +2701,7 @@
         "dropped-series-rule-condition": "If a series/chapter hasn't been read for",
         "all-libraries-label": "All libraries",
         "all-libraries-tooltip": "When enabled, scrobbling runs on all applicable libraries. Disable to restrict it to specific libraries using the selection below.",
-        "confirm-delete": "Are you sure want to disconnect {{provider}}",
+        "confirm-delete": "Are you sure you want to disconnect {{provider}}?",
         "inactive-series-rule-days-aria": "Inactive series threshold in days",
         "inactive-series-rule-status-aria": "Inactive series transition status",
         "inactive-series-rule-excluded-publication-aria": "Excluded publication statuses for inactive series rule",
@@ -2693,12 +2732,10 @@
     },
 
     "scrobble-provider-description-pipe": {
-        "kavita": "",
-        "ani-list": "Everything Manga & Light Novels",
+        "anilist": "Everything Manga & Light Novels",
         "my-anime-list": "Want To Read & Stacks sync for Manga & Light Novels",
-        "comic-book-roundup": "",
         "hardcover": "Everything Books, Manga, and Light Novels!",
-        "manga-baka": "Everything Manga & Light Novels"
+        "mangabaka": "Everything Manga & Light Novels"
     },
 
     "review-scrobble-target-name-pipe": {
@@ -2742,6 +2779,8 @@
         "key-bind-tooltip-navigate-to-scrobbling": "Open settings page on the My Activity tab",
         "key-bind-title-escape": "Escape",
         "key-bind-tooltip-escape": "Close the currently open context",
+        "key-bind-title-navigate-home": "Navigate home",
+        "key-bind-tooltip-navigate-home": "Navigate to the dashboard from anywhere in Kavita",
 
         "key-bind-title-toggle-fullscreen":  "Toggle full screen",
         "key-bind-tooltip-toggle-fullscreen":  "Alternative to F11",
@@ -2899,7 +2938,9 @@
         "cbl-number-placeholder": "e.g. 1",
         "kavita-chapter-label": "Kavita Chapter (optional)",
         "series-level": "Series-level",
-        "edit": "{{common.edit}}"
+        "edit": "{{common.edit}}",
+        "no-data": "{{common.no-data}}",
+        "no-data-description": "There are no remap rules to display here yet."
     },
 
     "browse-cbl-repo-modal": {
@@ -3016,7 +3057,8 @@
         "left-to-process": "Left to Process: {{leftToProcess}} / {{totalToProcess}}",
         "download-in-queue": "{{num}} downloads in Queue",
         "reading-now": "{{num}} reading now",
-        "downloads-active": "{{count}} download(s) in progress"
+        "downloads-active": "{{count}} download(s) in progress",
+        "not-connected": "Not connected, try refreshing"
     },
 
     "download-queue-drawer": {
@@ -3087,7 +3129,11 @@
         "close-reader": "Close reader",
         "toggle-menu": "Toggle Menu",
         "offset-double-page": "{{keybind-setting-description-pipe.key-bind-title-offset-double-page}}",
-        "navigate-to-settings": "{{keybind-setting-description-pipe.key-bind-title-navigate-to-settings}}"
+        "navigate-to-settings": "{{keybind-setting-description-pipe.key-bind-title-navigate-to-settings}}",
+        "previous-chapter": "{{keybind-setting-description-pipe.key-bind-title-previous-chapter}}",
+        "next-chapter": "{{keybind-setting-description-pipe.key-bind-title-next-chapter}}",
+        "first-page": "{{keybind-setting-description-pipe.key-bind-title-first-page}}",
+        "last-page": "{{keybind-setting-description-pipe.key-bind-title-last-page}}"
     },
 
     "grouped-typeahead": {
@@ -3177,7 +3223,6 @@
         "year-validation": "Must be greater than 1000, 0 or blank",
         "month-validation": "Must be between 1 and 12 or blank",
         "name-unique-validation": "Name must be unique",
-        "required-field": "{{validation.required-field}}",
         "name-label": "{{edit-series-modal.name-label}}",
         "summary-label": "Summary",
         "year-label": "Year",
@@ -3392,7 +3437,7 @@
         "unit-average-rating": "Kavita+ external rating, percent",
         "unit-reading-progress": "Percent",
         "unit-user-rating": "0.0 - 5.0 Stars",
-        "unit-read-last": "Days from TODAY",
+        "unit-read-last": "Days ago",
         "disclaimer-highlight-slots": "When using this field, only your own annotations will be shown",
         "unit-file-size": "GB, MB, KB, B",
         "disclaimer-file-size": "File size must include the unit"
@@ -3453,9 +3498,9 @@
         "age-rating-label": "{{metadata-fields.age-rating-title}}",
 
         "publication-status-label": "Publication Status",
-        "required-field": "{{validation.required-field}}",
         "close": "{{common.close}}",
         "name-label": "Name",
+        "align-sort-name": "You've renamed this series but its sort name is locked. Update the sort name to match the new name?",
         "sort-name-label": "Sort Name",
         "localized-name-label": "Localized Name",
         "summary-label": "Summary",
@@ -3495,7 +3540,10 @@
         "specials-volume": "Specials",
         "release-year-validation": "{{validation.year-validation}}",
         "volumes-title": "{{tab.volumes-tab}}",
-        "no-data": "{{common.no-data}}"
+        "no-data": "{{common.no-data}}",
+        "metadata-provider-override-label": "Metadata Provider Override",
+        "metadata-provider-override-tooltip": "Use a different Metadata Provider than the Library default for this Series",
+        "metadata-provider-override-default": "Use Library Default"
     },
 
     "edit-chapter-modal": {
@@ -3581,9 +3629,7 @@
         "hardcover-tooltip": "https://hardcover.app/authors/{HardcoverId}",
         "asin-label": "ASIN",
         "asin-tooltip": "https://www.amazon.com/stores/J.K.-Rowling/author/{ASIN}",
-        "invalid-amazon-code": "ASIN should start with B0 or BT",
         "description-label": "Description",
-        "required-field": "{{validation.required-field}}",
         "cover-image-description": "{{edit-series-modal.cover-image-description}}",
         "cover-image-description-extra": "Alternatively you can download a cover from CoversDB if available.",
         "save": "{{common.save}}",
@@ -3604,7 +3650,7 @@
     },
 
     "day-breakdown": {
-        "title": "Day Breakdown",
+        "title": "Reading by Day",
         "no-data": "No progress, get to reading"
     },
 
@@ -4050,7 +4096,6 @@
         "edit-smart-filter": "Edit {{name}}",
         "name-label": "Name",
         "entity-type-label": "Entity Type",
-        "required-field": "Smart Filters need a name",
         "filter-name-unique": "Smart Filter names must be unique",
         "no-content": "This smart filter has no results on the dashboard"
     },
@@ -4066,8 +4111,7 @@
         "edit": "{{common.edit}}",
         "cancel": "{{common.cancel}}",
         "delete": "{{common.delete}}",
-        "pattern": "Host must be a valid http(s):// url",
-        "required": "{{validation.required-field}}"
+        "pattern": "Host must be a valid http(s):// url"
     },
 
     "stream-pipe": {
@@ -4117,7 +4161,8 @@
         "read-date": "Reading Date",
         "read-last": "Read Last",
         "average-rating": "Average rating",
-        "file-size": "File size"
+        "file-size": "File size",
+        "collapse-series-relationships": "{{user-preferences.collapse-series-relationships-label}}"
     },
 
     "filter-entity-type-pipe": {
@@ -4390,11 +4435,15 @@
         "genres": "{{metadata-fields.genres-title}}",
         "tags": "{{metadata-fields.tags-title}}",
         "localized-name": "{{edit-series-modal.localized-name-label}}",
+        "name": "{{edit-series-modal.name-label}}",
         "chapter-release-date": "Release Date (Chapter)",
         "chapter-summary": "Summary (Chapter)",
         "chapter-covers": "Covers (Chapter)",
         "chapter-publisher": "{{person-role-pipe.publisher}} (Chapter)",
-        "chapter-title": "Title (Chapter)"
+        "chapter-title": "Title (Chapter)",
+        "chapter-age-rating": "Age Rating (Chapter)",
+        "volume-covers": "Covers (Volume)",
+        "sort-name": "{{sort-field-pipe.sort-name}}"
     },
 
 
@@ -4642,15 +4691,36 @@
         "isbn-label": "{{edit-chapter-modal.isbn-label}}"
     },
 
+    "run-metadata-mappings-modal": {
+        "title": "Re Run mappings",
+        "close": "{{common.close}}",
+        "cancel": "{{common.cancel}}",
+        "submit": "{{common.submit}}",
+        "saving": "{{common.saving}}",
+        "all-libraries-label": "All libraries",
+        "all-libraries-tooltip": "When enabled, metadata mappings will be run for all libraries. Disable this option to include or exclude specific libraries.",
+        "included-libraries-title": "Included libraries",
+        "included-libraries-tooltip": "Libraries to process if all libraries is not enabled",
+        "excluded-libraries-title": "Excluded libraries",
+        "excluded-libraries-tooltip": "Libraries to skip",
+        "queued-title": "Queued re run",
+        "queued-description": "Processing will kick of shortly, please be patient."
+    },
 
     "validation": {
         "required-field": "This field is required",
         "other-field-required": "{{name}} is required when {{other}} is set",
         "other-field-invalid": "Cannot check validity, {{other}} is invalid",
         "valid-email": "This must be a valid email",
+        "email-invalid": "This must be a valid email",
+        "min-length": "This must be at least {{requiredLength}} characters",
         "password-validation": "Password must be between 6 and 256 characters in length",
         "year-validation": "This must be a valid year greater than 1000 and 4 characters long",
-        "invalid-uri": "The provided uri is invalid"
+        "invalid-uri": "The provided uri is invalid",
+        "min": "Value must be greater than {{min}}",
+        "max": "Value must be less than {{max}}",
+        "invalid-amazon-code": "ASIN should start with B0 or BT",
+        "invalid-asin": "This isn't a valid ASIN"
     },
 
     "entity-type": {

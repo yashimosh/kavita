@@ -11,6 +11,10 @@ public enum KavitaPlusEventType
     /// </summary>
     SeriesMatchFixed = 3,
     SeriesDontMatchSet = 4,
+    /// <summary>
+    /// The Series' Metadata Provider was changed away from (or back to) its Library's default
+    /// </summary>
+    SeriesMetadataProviderOverrideSet = 5,
 
     // Metadata - Series
     MetadataFetched = 10,
@@ -20,6 +24,9 @@ public enum KavitaPlusEventType
     // Metadata - Chapter/Issue
     ChapterMetadataUpdated = 20,
     ChapterCoverUpdated = 21,
+
+    // Metadata - Volume
+    VolumeCoverUpdated = 22,
 
     // Metadata - People
     PersonCoverUpdated = 30,

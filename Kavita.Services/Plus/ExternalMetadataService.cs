@@ -1,11 +1,13 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using AutoMapper;
-using Flurl.Http;
 using Hangfire;
 using Kavita.API.Database;
 using Kavita.API.Repositories;
@@ -38,11 +40,14 @@ using Kavita.Models.Entities.Enums.KavitaPlus;
 using Kavita.Models.Entities.Interfaces;
 using Kavita.Models.Entities.Metadata;
 using Kavita.Models.Entities.MetadataMatching;
+using Kavita.Models.Entities.Person;
 using Kavita.Models.Entities.User;
 using Kavita.Models.Extensions;
 using Kavita.Services.Extensions;
 using Kavita.Services.Helpers;
 using Kavita.Services.Scanner;
+using Markdig;
+using Markdig.Renderers;
 using Microsoft.Extensions.Logging;
 
 namespace Kavita.Services.Plus;
@@ -60,9 +65,17 @@ public class ExternalMetadataService : IExternalMetadataService
     private readonly IFileCacheService _fileCacheService;
     private readonly IKavitaPlusAuditService _auditService;
 
-    private const int SeriesPerRefresh = 25;
+    private const int SeriesPerRefresh = 40; // 50 - overhead for scans
     private readonly TimeSpan _externalSeriesMetadataCache = TimeSpan.FromDays(30);
-    private static readonly HashSet<LibraryType> NonEligibleLibraryTypes = [LibraryType.Comic, LibraryType.Image];
+    private readonly string[] _artistRoleStrings = [
+        "Art", "Story & Art",  // AniList
+        "Artist", // MangaBaka, Hardcover
+        "Illustrations", "Cover Artist", "Illustrator" // Hardcover
+    ];
+    private readonly string[] _writerRoleStrings = [
+        "Story", "Story & Art", // AniList
+        "Author", // MangaBaka, Hardcover
+    ];
     private readonly SeriesDetailPlusDto _defaultReturn = new()
     {
         Series =  null,
@@ -70,9 +83,12 @@ public class ExternalMetadataService : IExternalMetadataService
         Ratings = [],
         Reviews = []
     };
+
     // Allow 50 requests per 24 hours
-    private static readonly RateLimiter RateLimiter = new RateLimiter(50, TimeSpan.FromHours(24), false);
-    private static bool IsRomanCharacters(string input) => Regex.IsMatch(input, @"^[\p{IsBasicLatin}\p{IsLatin-1Supplement}]+$");
+    private static readonly RateLimiter RateLimiter = new(50, TimeSpan.FromHours(24), false);
+    private static readonly ConcurrentDictionary<int, SemaphoreSlim> SeriesWriteLocks = new();
+    private static SemaphoreSlim GetSeriesWriteLock(int seriesId) => SeriesWriteLocks.GetOrAdd(seriesId, static _ => new SemaphoreSlim(1, 1));
+    private static readonly MarkdownPipeline MarkdownPipeline = new MarkdownPipelineBuilder().UseKavitaPlus().Build();
 
     public ExternalMetadataService(IUnitOfWork unitOfWork, ILogger<ExternalMetadataService> logger, IMapper mapper,
         ILicenseService licenseService, IScrobblingService scrobblingService, IEventHub eventHub, ICoverDbService coverDbService,
@@ -99,7 +115,7 @@ public class ExternalMetadataService : IExternalMetadataService
     /// <returns></returns>
     public static bool IsPlusEligible(LibraryType type)
     {
-        return !NonEligibleLibraryTypes.Contains(type);
+        return KavitaPlusConfiguration.MetadataProvidersForLibraryTypes.ContainsKey(type);
     }
 
     [DisableConcurrentExecution(60 * 60 * 60)]
@@ -116,19 +132,19 @@ public class ExternalMetadataService : IExternalMetadataService
 
         if (ids.Count == 0)
         {
-            _logger.LogInformation("[Kavita+ Data Refresh] No series need matching or refreshing (stale data)");
+            _logger.LogDebug("[Kavita+ Data Refresh] No series need matching or refreshing (stale data)");
             return;
         }
 
 
-        _logger.LogInformation("[Kavita+ Data Refresh] Started Refreshing {Count} series data from Kavita+: {Ids}", ids.Count, string.Join(',', ids));
+        _logger.LogDebug("[Kavita+ Data Refresh] Started Refreshing {Count} series data from Kavita+: {Ids}", ids.Count, string.Join(',', ids));
         var count = 0;
         var successfulMatches = new List<int>();
         var libTypes = await _unitOfWork.LibraryRepository.GetLibraryTypesBySeriesIdsAsync(ids, ct);
         foreach (var seriesId in ids)
         {
             var libraryType = libTypes[seriesId];
-            var success = await FetchSeriesMetadata(seriesId, libraryType, MetadataFetchTrigger.ScheduledRefresh, ct);
+            var success = await TryMatchAndLoadMetadataForSeries(seriesId, libraryType, MetadataFetchTrigger.ScheduledRefresh, ct) != null;
             if (success)
             {
                 count++;
@@ -136,28 +152,210 @@ public class ExternalMetadataService : IExternalMetadataService
             }
             await Task.Delay(10000, ct); // Currently AL is degraded and has 30 requests/min, give a little padding since this is a background request
         }
-        _logger.LogInformation("[Kavita+ Data Refresh] Finished Refreshing {Count} / {Total} series data from Kavita+: {Ids}", count, ids.Count, string.Join(',', successfulMatches));
+        _logger.LogDebug("[Kavita+ Data Refresh] Finished Refreshing {Count} / {Total} series data from Kavita+: {Ids}", count, ids.Count, string.Join(',', successfulMatches));
     }
 
-
-    public async Task<bool> FetchSeriesMetadata(int seriesId, LibraryType libraryType,
-        MetadataFetchTrigger trigger = MetadataFetchTrigger.SeriesAdded, CancellationToken ct = default)
+    public async Task<SeriesDetailPlusDto?> TryMatchAndLoadMetadataForSeries(int seriesId, LibraryType libraryType, MetadataFetchTrigger trigger,
+        CancellationToken ct = default)
     {
-        if (!IsPlusEligible(libraryType)) return false;
-        if (!await _licenseService.HasActiveLicense(ct: ct)) return false;
+        if (!IsPlusEligible(libraryType)) return null;
+        if (!await _licenseService.HasActiveLicense(ct: ct)) return null;
 
-        // Generate key based on seriesId and libraryType or any unique identifier for the request
-        // Check if the request is allowed based on the rate limit
-        if (!RateLimiter.TryAcquire(string.Empty))
+        var series = await _unitOfWork.SeriesRepository.GetSeriesByIdAsync(seriesId, SeriesIncludes.Library | SeriesIncludes.Chapters, ct: ct);
+        if (series == null) return null;
+
+        if (!series.WillScrobble() || !series.Library.AllowMetadataMatching) return null;
+
+        // OnDemand (Page visit) is allowed to bypass the rate limit to allow for a nicer user experience
+        // TODO: Check if this is correct. Do we want a stricter RateLimit on it?
+        if (trigger != MetadataFetchTrigger.OnDemand && !RateLimiter.TryAcquire(string.Empty))
         {
-            // Request not allowed due to rate limit
-            _logger.LogInformation("Rate Limit hit for Kavita+ prefetch");
-            return false;
+            _logger.LogDebug("Skipping Matching for Series {SeriesId} due to rate limit", seriesId);
+            return null;
         }
 
-        // Prefetch SeriesDetail data
-        return await GetSeriesDetailPlus(seriesId, libraryType, trigger, ct) != null;
+        if (HasRequiredId(series, series.GetEffectiveMetadataProvider()))
+        {
+            return await GetSeriesDetailPlus(seriesId, libraryType, trigger, ct: ct);
+        }
+
+        var matchRequest = new MatchRequestV3Dto
+        {
+            AniListId = series.AniListId,
+            MalId = series.MalId,
+            HardcoverId = series.HardcoverId,
+            CbrId = series.CbrId,
+            MangabakaId = series.MangaBakaId,
+            MetronId = series.MetronId,
+            ComicVineId = series.ComicVineId,
+            IsStandAlone = series.Volumes.Sum(v => v.Chapters.Count) == 1,
+            Provider = series.GetEffectiveMetadataProvider(),
+            SeriesName = series.Name,
+            AlternativeNames = ExtractAlternativeNames(series),
+            Format = series.Library.Type.ConvertToPlusMediaFormat(series.Format),
+        };
+
+        var result = await _kavitaPlusApiService.MatchSeriesV3Async(matchRequest, ct);
+        if (!result.IsSuccess)
+        {
+            _logger.LogError("Failed to load matches for series {SeriesId} from Kavita+: {Error}", seriesId, result.ErrorMessage);
+            return null;
+        }
+
+        var match = await PickBestMatch(series, result.Data, ct);
+        if (match == null) return null;
+
+        _logger.LogDebug("Matches series {SeriesId} to MangaBaka: {MangaBakaId}, HardcoverId: {HardcoverId}, CbrId: {CbrId} with {Certainty}% certainty",
+            seriesId, match.Series.MangabakaId, match.Series.HardcoverId, match.Series.CbrId, match.MatchRating * 100);
+
+        var beforeIds = new AuditLogMatchExternalIdsParamsDto
+        {
+            AniListId = series.AniListId,
+            MalId = series.MalId,
+            MangaBakaId = series.MangaBakaId,
+            MangaBakaEditionId = series.MangaBakaEditionId,
+            CbrId = series.CbrId,
+            HardcoverId = series.HardcoverId,
+        };
+
+        series.MangaBakaId = match.Series.MangabakaId ?? 0;
+        series.AniListId = match.Series.AniListId ?? 0;
+        series.MalId = match.Series.MALId ?? 0;
+        series.HardcoverId = match.Series.HardcoverId ?? 0;
+        series.CbrId = match.Series.CbrId ?? 0;
+        series.IsStandAlone = match.Series.IsStandAlone;
+
+        if (series.GetEffectiveMetadataProvider() == MetadataProvider.Mangabaka)
+        {
+            var editionMatch = PickBestEdition(series, match.Series.Editions);
+
+            if (editionMatch != null)
+            {
+                _logger.LogInformation("Matches series {SeriesId} to MangaBaka Edition: {EditionId}", series.Id, editionMatch.Id);
+                series.MangaBakaEditionId = editionMatch.Id;
+            }
+        }
+
+        await _auditService.LogMatchAsync(KavitaPlusEventType.SeriesMatched, seriesId,
+            new AuditLogMatchedParamsDto {
+                SeriesName = series.Name,
+                Before = beforeIds, After = new AuditLogMatchExternalIdsParamsDto
+                {
+                    AniListId = series.AniListId,
+                    MalId = series.MalId,
+                    MangaBakaId = series.MangaBakaId,
+                    MangaBakaEditionId = series.MangaBakaEditionId,
+                    CbrId = series.CbrId,
+                    HardcoverId = series.HardcoverId,
+                },
+                MatchedName = series.Name
+            }, ct: ct);
+
+        await _unitOfWork.CommitAsync(ct);
+
+        // Force a refresh: the match just set new external Ids, so any previously cached metadata no longer applies.
+        return await GetSeriesDetailPlus(seriesId, libraryType, trigger, forceRefresh: true, ct: ct);
     }
+
+    private static bool HasRequiredId(Series series, MetadataProvider metadataProvider)
+    {
+        return metadataProvider switch
+        {
+            MetadataProvider.Hardcover => series.HardcoverId > 0,
+            MetadataProvider.Mangabaka => series.MangaBakaId > 0 || series.AniListId > 0 || series.MalId > 0,
+            MetadataProvider.ComicBookRoundup => series.CbrId > 0,
+            _ => throw new ArgumentOutOfRangeException(nameof(metadataProvider), metadataProvider, null)
+        };
+    }
+
+    private async Task<ExternalSeriesMatchDto?> PickBestMatch(Series series, IList<ExternalSeriesMatchDto> matches, CancellationToken ct)
+    {
+        var perfectAutomatedMatches = matches
+            .Where(m => m.MatchRating == 1f)
+            .ToList();
+
+        // Exactly one perfect match, use it regardless of other good (> 0.9) matches
+        if (perfectAutomatedMatches.Count == 1)
+        {
+            return perfectAutomatedMatches[0];
+        }
+
+        var validAutomatedMatches = matches
+            .Where(m => m.MatchRating > 0.9)
+            .OrderBy(m => m.MatchRating)
+            .ToList();
+
+        // Exactly one good enough match, use it
+        if (validAutomatedMatches.Count == 1)
+        {
+            return validAutomatedMatches[0];
+        }
+
+        if (validAutomatedMatches.Count == 0)
+        {
+            series.IsBlacklisted = true;
+            await _unitOfWork.CommitAsync(ct);
+
+            await _auditService.LogAsync(KavitaPlusAuditCategory.Match, KavitaPlusEventType.SeriesBlacklisted,
+                AuditStatus.Failure, seriesId: series.Id, error: "no-matches", ct: ct);
+
+            _logger.LogDebug("No good enough matches out of {TotalMatch} found for Series {SeriesId}",matches.Count, series.Id);
+            return null;
+        }
+
+        series.IsBlacklisted = true;
+        await _unitOfWork.CommitAsync(ct);
+
+        await _auditService.LogAsync(KavitaPlusAuditCategory.Match, KavitaPlusEventType.SeriesBlacklisted,
+            AuditStatus.Failure, seriesId: series.Id, error: "too-many-matches", ct: ct);
+
+        _logger.LogDebug("Found {GoodMatch} good enough matches out of {TotalMatch} found for Series {SeriesId}. Will not automatically choose",
+            validAutomatedMatches.Count, matches.Count, series.Id);
+        return null;
+    }
+
+    private static ExternalEditionDto? PickBestEdition(Series series, IList<ExternalEditionDto> editions)
+    {
+        // No other options, use the present one so we get at least some volume/chapter metadata
+        if (editions.Count == 1)
+        {
+            return editions[0];
+        }
+
+        var parsedSeriesEdition = string.Empty; // TODO (Joe): Parse edition from series XXX
+        var parsedSeriesEditionMatches = editions
+            .Where(e => e.Format.Equals(parsedSeriesEdition, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        var digitalEditions = editions
+            .Where(e => e.Format.Equals("Digital", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        // As these are automatic matches we want exactly one match for certainty
+        return parsedSeriesEditionMatches.OneOrDefault()
+            ?? parsedSeriesEditionMatches.OneOrDefault(MatchEditionToCount)
+            ?? digitalEditions.OneOrDefault()
+            ?? digitalEditions.OneOrDefault(MatchEditionToCount)
+            ?? editions.OneOrDefault(MatchEditionToCount);
+
+        bool MatchEditionToCount(ExternalEditionDto edition)
+        {
+            var seriesCount = edition.Type switch
+            {
+                EditionEntryType.Volume => series.Volumes.Count,
+                EditionEntryType.Chapter or EditionEntryType.Other => series.Volumes.Sum(v => v.Chapters.Count),
+                _ => throw new ArgumentOutOfRangeException(nameof(edition.Type), edition.Type, null)
+            };
+
+            if (edition.Type != EditionEntryType.Other)
+            {
+                return seriesCount == edition.MainCount;
+            }
+
+            return seriesCount == edition.MainCount || seriesCount == edition.TotalCount;
+        }
+    }
+
 
     public async Task<IList<MalStackDto>> GetStacksForUser(int userId, CancellationToken ct = default)
     {
@@ -189,84 +387,151 @@ public class ExternalMetadataService : IExternalMetadataService
         }
     }
 
-    public async Task<IList<ExternalSeriesMatchDto>> MatchSeries(MatchSeriesDto dto, CancellationToken ct = default)
+    /// <summary>
+    /// Searches against Kavita+ for potential matched series/standalone books.
+    /// </summary>
+    /// <remarks>Explicitly does not include external ids if query is non-empty</remarks>
+    /// <param name="dto"></param>
+    /// <param name="ct"></param>
+    /// <returns></returns>
+    public async Task<MatchSeriesResultDto?> MatchSeries(MatchSeriesDto dto, CancellationToken ct = default)
     {
-        var series = await _unitOfWork.SeriesRepository.GetSeriesByIdAsync(dto.SeriesId,
-            SeriesIncludes.Metadata | SeriesIncludes.ExternalMetadata | SeriesIncludes.Library, ct);
-        if (series == null) return [];
+        const SeriesIncludes includes = SeriesIncludes.Metadata | SeriesIncludes.ExternalMetadata | SeriesIncludes.Library;
+        var series = await _unitOfWork.SeriesRepository.GetSeriesByIdAsync(dto.SeriesId, includes, ct);
+        if (series == null) return null;
 
-        var query = dto.Query;
+        var queried = ParseQueriedIds(dto.Query);
 
-        var potentialAnilistId = ExternalIdParser.TryParseAniListHeader(query, out var aniListId)
-            ? aniListId : ExternalIdParser.GetAniListId(query);
+        var provider = queried.Provider ?? dto.Provider ?? series.GetEffectiveMetadataProvider();
 
-        var potentialMalId = ExternalIdParser.TryParseMalHeader(query, out var malId)
-            ? malId : ExternalIdParser.GetMalId(query);
+        var matchV3Request = BuildMatchRequest(series, dto, queried, provider);
 
-        var potentialMangabakaId = ExternalIdParser.TryParseMangaBakaHeader(query, out var mangabakaId)
-            ? mangabakaId : ExternalIdParser.GetMangaBakaId(query);
+        _logger.LogDebug("Making match request for series {SeriesId}: {@Request}", series.Id, matchV3Request);
 
-        var potentialHardcoverSlug = ExternalIdParser.TryParseHardcoverHeader(query, out var hardcoverId)
-            ? hardcoverId : null;
-
-        // TODO: Clean this logic up once we move to v3
-        var potentialCbrSlug = query.Contains("comicbookroundup.com/") ? query : null;
-
-        // If any ID was extracted (header syntax or URL), the raw query string is meaningless to the backend
-        var wasHeaderQuery = potentialAnilistId.HasValue
-                             || potentialMalId.HasValue
-                             || potentialMangabakaId > 0
-                             || !string.IsNullOrEmpty(potentialHardcoverSlug)
-                             ;//|| !string.IsNullOrEmpty(potentialCbrSlug); // For now, we pass slug as query as there is a direct handling on Query currently
-
-        query = wasHeaderQuery ? null : dto.Query;
-
-        var format = series.Library.Type.ConvertToPlusMediaFormat(series.Format);
-        var otherNames = ExtractAlternativeNames(series);
-
-        var year = series.Metadata.ReleaseYear;
-        if (year == 0 && format == PlusMediaFormat.Comic && !string.IsNullOrWhiteSpace(series.Name))
+        var kPlusResult = await _kavitaPlusApiService.MatchSeriesV3Async(matchV3Request, ct);
+        if (!kPlusResult.IsSuccess)
         {
-            var potentialYear = Parser.ParseYear(series.Name);
-            if (!string.IsNullOrEmpty(potentialYear))
-            {
-                year = int.Parse(potentialYear);
-            }
+            _logger.LogError("Match request failed for {SeriesName}: {Error}", series.Name, kPlusResult.ErrorMessage);
+            return new MatchSeriesResultDto {Provider = provider};
         }
 
-        // TODO: Match needs to be overhauled
-        var matchRequest = new MatchSeriesRequestDto()
+        var results = kPlusResult.Data;
+
+        // Some summaries can contain multiple <br/>s, we need to ensure it's only 1
+        foreach (var result in results)
         {
-            Format = format,
-            Query = query,
-            SeriesName = series.Name,
-            AlternativeNames = otherNames,
-            Year = year,
-            AniListId = potentialAnilistId ?? ScrobblingHelper.GetAniListId(series), // TODO: Opportunity to streamline this with ExternalIdParser and the default > 0/empty string checks
-            MalId = potentialMalId ?? ScrobblingHelper.GetMalId(series),
-            MangabakaId = potentialMangabakaId > 0 ? (int) potentialMangabakaId : (int?) series.MangaBakaId,
-            HardcoverSlug = potentialHardcoverSlug,
-            CbrSlug = potentialCbrSlug
+            result.Series.Summary = StringHelper.RemoveSourceInDescription(StringHelper.SquashBreaklines(result.Series.Summary));
+        }
+
+        return new MatchSeriesResultDto
+        {
+            Provider = provider,
+            Matches = results,
         };
+    }
 
-        try
+    private sealed record QueriedExternalIds
+    {
+        public int? AniListId { get; init; }
+        public long? MalId { get; init; }
+        public long MangaBakaId { get; init; }
+        public string? HardcoverSlug { get; init; }
+        public string? CbrSlug { get; init; }
+        /// <summary>
+        /// Set when the queried url itself says if it points at a single book or at a series
+        /// </summary>
+        public bool? IsStandAlone { get; init; }
+
+        /// <summary>
+        /// If any id was found, the raw query string is meaningless to Kavita+ and shouldn't be sent along
+        /// </summary>
+        public bool HasAny => AniListId.HasValue || MalId.HasValue || MangaBakaId > 0
+                              || !string.IsNullOrEmpty(HardcoverSlug) || !string.IsNullOrEmpty(CbrSlug);
+
+        /// <summary>
+        /// The provider that owns these ids, if the user queried a provider-specific url/header
+        /// </summary>
+        public MetadataProvider? Provider
         {
-            var results = await _kavitaPlusApiService.MatchSeriesAsync(matchRequest, ct);
-
-            // Some summaries can contain multiple <br/>s, we need to ensure it's only 1
-            foreach (var result in results)
+            get
             {
-                result.Series.Summary = StringHelper.RemoveSourceInDescription(StringHelper.SquashBreaklines(result.Series.Summary));
+                if (!string.IsNullOrEmpty(HardcoverSlug)) return MetadataProvider.Hardcover;
+                if (!string.IsNullOrEmpty(CbrSlug)) return MetadataProvider.ComicBookRoundup;
+                if (MangaBakaId > 0 || AniListId.HasValue || MalId.HasValue) return MetadataProvider.Mangabaka;
+
+                return null;
             }
-
-            return results;
         }
-        catch (Exception ex)
+    }
+
+    private static QueriedExternalIds ParseQueriedIds(string? rawQuery)
+    {
+        var query = rawQuery ?? string.Empty;
+        var hardcoverUrl = ExternalIdParser.GetHardcoverSlugFromUrl(query);
+
+        return new QueriedExternalIds
         {
-            _logger.LogError(ex, "An error happened during the request to Kavita+ API");
-        }
+            AniListId = ExternalIdParser.TryParseAniListHeader(query, out var aniListId)
+                ? aniListId : ExternalIdParser.GetAniListId(query),
+            MalId = ExternalIdParser.TryParseMalHeader(query, out var malId)
+                ? malId : ExternalIdParser.GetMalId(query),
+            MangaBakaId = ExternalIdParser.TryParseMangaBakaHeader(query, out var mangaBakaId)
+                ? mangaBakaId : ExternalIdParser.GetMangaBakaId(query),
+            HardcoverSlug = ExternalIdParser.TryParseHardcoverHeader(query, out var hardcoverSlug)
+                ? hardcoverSlug : hardcoverUrl?.Slug,
+            // For now, we pass the slug as query as there is a direct handling on query currently
+            CbrSlug = query.Contains("comicbookroundup.com/") ? query : null,
+            IsStandAlone = hardcoverUrl?.IsStandAlone,
+        };
+    }
 
-        return ArraySegment<ExternalSeriesMatchDto>.Empty;
+    private static MatchRequestV3Dto BuildMatchRequest(Series series, MatchSeriesDto dto, QueriedExternalIds queried,
+        MetadataProvider provider)
+    {
+        // If any id was extracted, the raw query string is meaningless to the backend
+        var query = queried.HasAny ? null : dto.Query;
+        var isStandAlone = queried.IsStandAlone ?? dto.IsStandAlone;
+        var format = series.Library.Type.ConvertToPlusMediaFormat(series.Format);
+
+        // Only use series ids if no ids have been supplied via the query
+        var aniListId = queried.HasAny ? queried.AniListId : series.AniListId;
+        var malId = queried.HasAny ? queried.MalId : series.MalId;
+        var mangaBakaId = queried.HasAny ? queried.MangaBakaId : series.MangaBakaId;
+
+        return new MatchRequestV3Dto
+        {
+            AniListId = aniListId,
+            MalId = malId,
+            HardcoverId = queried.HasAny ? null : series.HardcoverId,
+            Slug = provider switch
+            {
+                MetadataProvider.Hardcover => queried.HardcoverSlug,
+                MetadataProvider.ComicBookRoundup => queried.CbrSlug,
+                _ => string.Empty,
+            },
+            CbrId = null,
+            MangabakaId = mangaBakaId,
+            IsStandAlone = isStandAlone,
+            Provider = provider,
+            SeriesName = series.Name,
+            AlternativeNames = ExtractAlternativeNames(series),
+            Year = GetReleaseYear(series, format),
+            Query = query,
+            Format = format,
+        };
+    }
+
+    /// <summary>
+    /// Comics rarely carry a release year on their metadata, but often have one in their name
+    /// </summary>
+    private static int GetReleaseYear(Series series, PlusMediaFormat format)
+    {
+        var year = series.Metadata.ReleaseYear;
+        if (year != 0 || format != PlusMediaFormat.Comic || string.IsNullOrWhiteSpace(series.Name)) return year;
+
+        var potentialYear = Parser.ParseYear(series.Name);
+
+        return string.IsNullOrEmpty(potentialYear) ? year : int.Parse(potentialYear);
     }
 
     private static List<string> ExtractAlternativeNames(Series series)
@@ -276,20 +541,104 @@ public class ExternalMetadataService : IExternalMetadataService
     }
 
 
-    public async Task<ExternalSeriesDetailDto?> GetExternalSeriesDetail(int? aniListId, long? malId, int? seriesId, CancellationToken ct = default)
+    /// <summary>
+    /// Fetches metadata about an external Series
+    /// </summary>
+    /// <param name="seriesId"></param>
+    /// <param name="request"></param>
+    /// /// <param name="recommendedSeriesId"></param>
+    /// <param name="ct"></param>
+    /// <returns></returns>
+    /// <exception cref="KavitaException"></exception>
+    public async Task<ExternalSeriesDetailDto?> GetExternalSeriesDetail(int seriesId, MetadataRequest request, int? recommendedSeriesId, CancellationToken ct = default)
     {
-        if (!aniListId.HasValue && !malId.HasValue)
+        if (!request.HasAnyIdsSet() && !recommendedSeriesId.HasValue)
         {
             throw new KavitaException("Unable to find valid information from url for External Load");
         }
 
         // This is for the Series drawer. We can get this extra information during the initial SeriesDetail call so it's all coming from the DB
-        return await GetSeriesDetail(aniListId, malId, seriesId, ct);
+        var metadataProvider = await _unitOfWork.SeriesRepository.GetEffectiveMetadataProviderAsync(seriesId, ct);
+        if (metadataProvider is null) return null;
 
+        var payload = new SeriesDetailRequestV3Dto
+        {
+            Provider = metadataProvider.Value,
+            AniListId = request.AniListId,
+            MalId = request.MalId,
+            MangabakaId = request.MangabakaId,
+            HardcoverId = request.HardcoverId,
+            IsStandAlone = request.IsStandAlone,
+            SeriesName = string.Empty,
+            AlternativeNames = [],
+            IncludeRecommendations = false,
+            IncludeReviews = false,
+            IncludeRelationships = false
+        };
+
+        if (recommendedSeriesId is > 0)
+        {
+            var series = await _unitOfWork.SeriesRepository.GetSeriesByIdAsync(recommendedSeriesId.Value,
+                SeriesIncludes.Metadata | SeriesIncludes.Library | SeriesIncludes.ExternalReviews, ct);
+            if (series != null)
+            {
+                if (payload.AniListId <= 0)
+                {
+                    payload.AniListId = series.AniListId;
+                }
+                if (payload.MalId <= 0)
+                {
+                    payload.MalId = series.MalId;
+                }
+
+                if (payload.MangabakaId <= 0)
+                {
+                    payload.MangabakaId = series.MangaBakaId;
+                }
+
+                if (payload.HardcoverId <= 0)
+                {
+                    payload.HardcoverId = series.HardcoverId;
+                }
+                payload.SeriesName = series.Name;
+                payload.AlternativeNames = [series.LocalizedName];
+                payload.Format = series.Library.Type.ConvertToPlusMediaFormat(series.Format);
+            }
+        }
+
+        var result =  await _kavitaPlusApiService.GetSeriesDetailV3Async(payload, ct);
+        if (!result.IsSuccess)
+        {
+            _logger.LogError("Failed to retrieve series detail from Kavita Plus API: {ErrorMessage}", result.ErrorMessage);
+            return null;
+        }
+
+        var extSeries = result.Data.Series;
+        if (extSeries == null) return null;
+
+        var settings = await _unitOfWork.SettingsRepository.GetMetadataSettingDto(ct);
+
+        var genres = new List<string>();
+        var tags = new List<string>();
+        GenerateGenreAndTagLists(extSeries, settings, ref tags, ref genres);
+
+        var tagsToRemove = GetTagsToRemove(extSeries, settings);
+        var finalTags = tags.Except(tagsToRemove).ToHashSet();
+
+        extSeries.Genres = genres;
+        extSeries.Tags = extSeries.Tags.Where(t => finalTags.Contains(t.Name)).ToList();
+
+        var ageRating = DetermineAgeRating(extSeries.Tags.Select(t => t.Name).Concat(extSeries.Genres), settings.AgeRatingMappings);
+
+        extSeries.AgeRating = ageRating;
+        extSeries.Summary = metadataProvider == MetadataProvider.Mangabaka
+            ? ConvertMarkdownToHtml(extSeries.Summary) : StringHelper.SquashBreaklines(extSeries.Summary);
+
+        return extSeries;
     }
 
-    public async Task<SeriesDetailPlusDto?> GetSeriesDetailPlus(int seriesId, LibraryType libraryType,
-        MetadataFetchTrigger trigger = MetadataFetchTrigger.OnDemand, CancellationToken ct = default)
+    private async Task<SeriesDetailPlusDto?> GetSeriesDetailPlus(int seriesId, LibraryType libraryType,
+        MetadataFetchTrigger trigger = MetadataFetchTrigger.OnDemand, bool forceRefresh = false, CancellationToken ct = default)
     {
         if (!IsPlusEligible(libraryType) || !await _licenseService.HasActiveLicense(ct: ct)) return _defaultReturn;
 
@@ -297,7 +646,8 @@ public class ExternalMetadataService : IExternalMetadataService
         var series = await _unitOfWork.SeriesRepository.GetSeriesByIdAsync(seriesId, SeriesIncludes.Library,  ct: ct);
         if (series == null || !series.WillScrobble() || !series.Library.AllowMetadataMatching) return _defaultReturn;
 
-        var needsRefresh =
+        // After a fresh match the external Ids just changed, so any cached data is stale by definition and must be refetched
+        var needsRefresh = forceRefresh ||
             await _unitOfWork.ExternalSeriesMetadataRepository.NeedsDataRefresh(seriesId, ct);
 
         if (!needsRefresh)
@@ -306,7 +656,7 @@ public class ExternalMetadataService : IExternalMetadataService
             return await _unitOfWork.ExternalSeriesMetadataRepository.GetSeriesDetailPlusDto(seriesId, ct);
         }
 
-        var data = await _unitOfWork.SeriesRepository.GetPlusSeriesDtoAsync(seriesId, ct);
+        var data = await _unitOfWork.SeriesRepository.GetKavitaPlusSeriesDetailRequestV3Dto(seriesId, ct);
         if (data == null) return _defaultReturn;
 
         // Get from Kavita+ API the Full Series metadata with rec/rev and cache to ExternalMetadata tables
@@ -322,10 +672,16 @@ public class ExternalMetadataService : IExternalMetadataService
         }
     }
 
-    public async Task FixSeriesMatch(int seriesId, ExternalMetadataIdsDto ids, CancellationToken ct = default)
+    public async Task FixSeriesMatch(int seriesId, ExternalMetadataIdsDto ids, MetadataProvider? provider = null, CancellationToken ct = default)
     {
         var series = await _unitOfWork.SeriesRepository.GetSeriesByIdAsync(seriesId, SeriesIncludes.Library, ct);
         if (series == null) return;
+
+        // The user matched against a provider that isnt the series own, so that choice becomes the series provider
+        if (provider.HasValue && provider.Value != series.GetEffectiveMetadataProvider())
+        {
+            await UpdateSeriesMetadataProviderOverride(seriesId, provider.Value, ct);
+        }
 
         // Remove from Blacklist
         series.IsBlacklisted = false;
@@ -337,14 +693,17 @@ public class ExternalMetadataService : IExternalMetadataService
         try
         {
             var metadata = await FetchExternalMetadataForSeries(seriesId, series.Library.Type,
-                new PlusSeriesRequestDto()
+                new  SeriesDetailRequestV3Dto()
                 {
+                    Provider = series.GetEffectiveMetadataProvider(),
                     AniListId = ids.AniListId,
                     MalId = ids.MalId,
                     CbrId = ids.CbrId,
                     MangabakaId = ids.MangabakaId,
+                    MangaBakaEditionId = ids.MangaBakaEditionId,
                     HardcoverId = ids.HardcoverId,
-                    MediaFormat = series.Library.Type.ConvertToPlusMediaFormat(series.Format),
+                    IsStandAlone = ids.IsStandAlone,
+                    Format = series.Library.Type.ConvertToPlusMediaFormat(series.Format),
                     SeriesName = series.Name // Required field, not used since provider Ids are passed
                 }, true, MetadataFetchTrigger.ManualMatch, ct);
 
@@ -418,222 +777,260 @@ public class ExternalMetadataService : IExternalMetadataService
             new AuditLogMatchDontMatchParamsDto { SeriesName = series.Name, DontMatch = dontMatch }, ct: ct);
     }
 
+    public async Task UpdateSeriesMetadataProviderOverride(int seriesId, MetadataProvider? metadataProviderOverride, CancellationToken ct = default)
+    {
+        var series = await _unitOfWork.SeriesRepository.GetSeriesByIdAsync(seriesId,
+            SeriesIncludes.Library | SeriesIncludes.ExternalMetadata, ct);
+        if (series == null) return;
+
+        if (series.Library.MetadataProvider == metadataProviderOverride)
+        {
+            metadataProviderOverride = null;
+        }
+
+        if (series.MetadataProviderOverride == metadataProviderOverride) return;
+
+        var previousProvider = series.GetEffectiveMetadataProvider();
+        series.MetadataProviderOverride = metadataProviderOverride;
+        var newProvider = series.GetEffectiveMetadataProvider();
+
+        // Pinning the Library's current default (or dropping back to it) doesn't change who we match against,
+        // so the data we already hold is still from the right provider
+        if (previousProvider != newProvider)
+        {
+            _logger.LogInformation("Series {SeriesName} is switching Metadata Provider from {PreviousProvider} to {NewProvider}",
+                series.Name, previousProvider, newProvider);
+
+            // Everything cached came from the previous provider and must be refetched rather than served from cache
+            var externalSeriesMetadata = await GetOrCreateExternalSeriesMetadataForSeries(seriesId, series);
+            _unitOfWork.ExternalSeriesMetadataRepository.Remove(externalSeriesMetadata.ExternalReviews);
+            _unitOfWork.ExternalSeriesMetadataRepository.Remove(externalSeriesMetadata.ExternalRatings);
+            _unitOfWork.ExternalSeriesMetadataRepository.Remove(externalSeriesMetadata.ExternalRecommendations);
+            externalSeriesMetadata.ValidUntilUtc = DateTime.MinValue;
+            _fileCacheService.InvalidatePrefix(GetCoversCacheKey(seriesId), FileCacheService.KavitaPlusCacheDirectory);
+
+            // Failing to match against the previous provider says nothing about the new one
+            series.IsBlacklisted = false;
+        }
+
+        _unitOfWork.SeriesRepository.Update(series);
+        await _unitOfWork.CommitAsync(ct);
+
+        await _eventHub.SendMessageAsync(MessageFactory.SeriesUpdated, MessageFactory.SeriesUpdatedEvent(series.Id), ct: ct);
+
+        await _auditService.LogMatchAsync(KavitaPlusEventType.SeriesMetadataProviderOverrideSet, seriesId,
+            new AuditLogMatchProviderOverrideParamsDto
+            {
+                SeriesName = series.Name,
+                PreviousProvider = previousProvider,
+                NewProvider = newProvider,
+                IsOverride = metadataProviderOverride.HasValue,
+            }, ct: ct);
+    }
+
     /// <summary>
     /// Requests the full SeriesDetail (rec, review, metadata) data for a Series. Will save to ExternalMetadata tables.
     /// </summary>
     /// <param name="seriesId"></param>
     /// <param name="libraryType"></param>
     /// <param name="data"></param>
+    /// <param name="trigger"></param>
     /// <param name="ct"></param>
+    /// <param name="fromMatchFlow"></param>
     /// <returns></returns>
-    private async Task<SeriesDetailPlusDto> FetchExternalMetadataForSeries(int seriesId, LibraryType libraryType, PlusSeriesRequestDto data,
+    private async Task<SeriesDetailPlusDto> FetchExternalMetadataForSeries(int seriesId, LibraryType libraryType, SeriesDetailRequestV3Dto data,
         bool fromMatchFlow = false, MetadataFetchTrigger trigger = MetadataFetchTrigger.OnDemand, CancellationToken ct = default)
     {
 
-        var series = await _unitOfWork.SeriesRepository.GetSeriesByIdAsync(seriesId, SeriesIncludes.Library, ct);
-        if (series == null)
+        var series = await _unitOfWork.SeriesRepository.GetSeriesByIdAsync(seriesId, SeriesIncludes.Library | SeriesIncludes.Metadata, ct);
+        if (series?.Library == null)
         {
             return _defaultReturn;
         }
 
-        try
-        {
-            _logger.LogDebug("Fetching Kavita+ Series Detail data for {SeriesName}", string.IsNullOrEmpty(data.SeriesName) ? data.AniListId : data.SeriesName);
-            SeriesDetailPlusApiDto? result = null;
+        _logger.LogDebug("Fetching Kavita+ Series Detail data for {SeriesName}", string.IsNullOrEmpty(data.SeriesName) ? data.AniListId : data.SeriesName);
 
-            await _auditService.LogAsync(
-                KavitaPlusAuditCategory.Metadata,
-                KavitaPlusEventType.MetadataFetched,
-                AuditStatus.Info,
-                AuditSubjectType.Series,
-                seriesId: seriesId,
-                payload: new AuditLogMetadataFetchParamsDto
-                {
-                    SeriesId = seriesId,
-                    LibraryId = series.Library?.Id,
-                    Format = series.Format,
-                    MangaBakaId = series.MangaBakaId,
-                    CbrId = series.CbrId,
-                    AniListId = series.AniListId,
-                    HardcoverId = series.HardcoverId,
-                    Trigger = trigger,
-                },
-                ct: ct);
+        await _auditService.LogAsync(
+            KavitaPlusAuditCategory.Metadata,
+            KavitaPlusEventType.MetadataFetched,
+            AuditStatus.Info,
+            AuditSubjectType.Series,
+            seriesId: seriesId,
+            payload: new AuditLogMetadataFetchParamsDto
+            {
+                SeriesId = seriesId,
+                LibraryId = series.Library?.Id,
+                Format = series.Format,
+                MangaBakaId = series.MangaBakaId,
+                CbrId = series.CbrId,
+                AniListId = series.AniListId,
+                HardcoverId = series.HardcoverId,
+                Trigger = trigger,
+            },
+            ct: ct);
+
+        var kPlusResult = await _kavitaPlusApiService.GetSeriesDetailV3Async(data, ct);
+        if (!kPlusResult.IsSuccess && (kPlusResult.ErrorMessage ?? string.Empty).Contains("Too many Requests"))
+        {
+            _logger.LogDebug("Hit the rate limit while fetching Kavita+ Series Detail data for {SeriesId}. Retrying in 3s", series.Id);
+            await Task.Delay(3000, ct);
+
+            kPlusResult = await _kavitaPlusApiService.GetSeriesDetailV3Async(data, ct);
+        }
+
+        if (kPlusResult.ErrorMessage.IsUnknownSeriesError())
+        {
+            series.IsBlacklisted = true;
+            await _unitOfWork.CommitAsync(ct);
+            await _auditService.LogMatchAsync(KavitaPlusEventType.SeriesBlacklisted, seriesId,
+                new AuditLogMatchFailureParamsDto { SeriesName = series.Name, Reason = "unknown-series" }, AuditStatus.Failure, ct: ct);
+            return _defaultReturn;
+        }
+
+        var result = kPlusResult.Data;
+
+        if (result == null)
+        {
+            _logger.LogError("Unable to fetch Kavita+ Series Detail data for {SeriesId}: {ErrorMessage}",
+                series.Id, kPlusResult.ErrorMessage);
+
+            var reason = (kPlusResult.ErrorMessage ?? string.Empty).Contains("Too Many Requests")
+                ? "rate-limit-hit" : kPlusResult.ErrorMessage ?? string.Empty;
+
+            await _auditService.LogMatchAsync(KavitaPlusEventType.SeriesMatchFailed, seriesId,
+                new AuditLogMatchFailureParamsDto { SeriesName = series.Name, Reason = reason }, AuditStatus.Failure, ct: ct);
+            return _defaultReturn;
+        }
+
+
+        // Clear out existing results
+        var externalSeriesMetadata = await GetOrCreateExternalSeriesMetadataForSeries(seriesId, series);
+        _unitOfWork.ExternalSeriesMetadataRepository.Remove(externalSeriesMetadata.ExternalReviews);
+        _unitOfWork.ExternalSeriesMetadataRepository.Remove(externalSeriesMetadata.ExternalRatings);
+        _unitOfWork.ExternalSeriesMetadataRepository.Remove(externalSeriesMetadata.ExternalRecommendations);
+
+        series.IsStandAlone = result.Series?.IsStandAlone ?? false;
+        externalSeriesMetadata.Provider = data.Provider;
+
+        externalSeriesMetadata.ExternalReviews = result.Reviews.Select(r =>
+        {
+            var review = _mapper.Map<ExternalReview>(r);
+            review.SeriesId = externalSeriesMetadata.SeriesId;
+            return review;
+        }).ToList();
+
+        externalSeriesMetadata.ExternalRatings = result.Ratings.Select(r =>
+        {
+            var rating = _mapper.Map<ExternalRating>(r);
+            rating.SeriesId = externalSeriesMetadata.SeriesId;
+            rating.ProviderUrl = r.ProviderUrl;
+            return rating;
+        }).ToList();
+
+        // User-base runs first so that a duplicate prefers User-base
+        externalSeriesMetadata.ExternalRecommendations ??= [];
+        var metadataSettings = await _unitOfWork.SettingsRepository.GetMetadataSettingDto(ct);
+        var seenRecommendations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var recs = await ProcessRecommendations(libraryType, result.ReadersAlsoLike, externalSeriesMetadata,
+            RecommendationSource.UserBased, series.GetEffectiveMetadataProvider(), metadataSettings, seenRecommendations);
+        var similarRecs = await ProcessRecommendations(libraryType, result.SimilarSeries, externalSeriesMetadata,
+            RecommendationSource.Similar, series.GetEffectiveMetadataProvider(), metadataSettings, seenRecommendations);
+        recs.ExternalSeries = recs.ExternalSeries.Concat(similarRecs.ExternalSeries).ToList();
+        recs.OwnedSeries = recs.OwnedSeries.Concat(similarRecs.OwnedSeries).ToList();
+
+        var extRatings = externalSeriesMetadata.ExternalRatings
+            .Where(r => r.AverageScore > 0)
+            .ToList();
+
+        externalSeriesMetadata.ValidUntilUtc = DateTime.UtcNow.Add(_externalSeriesMetadataCache);
+        externalSeriesMetadata.AverageExternalRating = extRatings.Count != 0 ? (int) extRatings
+            .Average(r => r.AverageScore) : 0;
+
+        // prefer what was passed in (manual match), fall back to what K+ returned
+        var beforeIds = new AuditLogMatchExternalIdsParamsDto { AniListId = series.AniListId, MalId = series.MalId,
+            MangaBakaId = series.MangaBakaId, MangaBakaEditionId = series.MangaBakaEditionId, CbrId = series.CbrId, HardcoverId = series.HardcoverId };
+
+        if (!string.IsNullOrEmpty(data.MangaBakaEditionId))
+        {
+            series.MangaBakaEditionId = data.MangaBakaEditionId;
+        }
+        else if (series.MangaBakaId == 0)
+        {
+            series.MangaBakaEditionId = string.Empty;
+        }
+
+        // Update ids from K+ in case of merges upstream
+        series.AniListId = result.AniListId ?? series.AniListId;
+        series.MalId = result.MalId ?? series.MalId;
+        series.MangaBakaId = result.MangabakaId ?? series.MangaBakaId;
+        series.CbrId = result.CbrId ?? series.CbrId;
+        series.HardcoverId = result.HardCoverId ?? series.HardcoverId;
+
+        var afterIds = new AuditLogMatchExternalIdsParamsDto {
+            AniListId = series.AniListId,
+            MalId = series.MalId,
+            MangaBakaId = series.MangaBakaId,
+            MangaBakaEditionId = series.MangaBakaEditionId,
+            CbrId = series.CbrId,
+            HardcoverId = series.HardcoverId };
+
+        await _auditService.LogMatchAsync(KavitaPlusEventType.SeriesMatched, seriesId,
+            new AuditLogMatchedParamsDto {
+                SeriesName = series.Name,
+                Before = beforeIds, After = afterIds,
+                MatchedName = result.Series?.Name
+            }, ct: ct);
+
+        // If there is metadata and the user has metadata download turned on
+        var madeMetadataModification = false;
+        if (result.Series != null && (series.Library!.AllowMetadataMatching || fromMatchFlow))
+        {
+            externalSeriesMetadata.Series = await _unitOfWork.SeriesRepository.GetSeriesByIdAsync(seriesId, ct: ct);
 
             try
             {
-                // This returns an AniListSeries and Match returns ExternalSeriesDto
-                result = await _kavitaPlusApiService.GetSeriesDetailAsync(data, ct);
-
-            }
-            catch (FlurlHttpException ex)
-            {
-                var errorMessage = await ex.GetResponseStringAsync() ?? string.Empty;
-                // Trim quotes if the response is a JSON string
-                errorMessage = errorMessage.Trim('"');
-
-                if (ex.StatusCode == 400)
+                madeMetadataModification = await WriteExternalMetadataToSeries(result.Series, seriesId, trigger, ct);
+                if (madeMetadataModification)
                 {
-                    if (errorMessage.Contains("Too many Requests"))
-                    {
-                        _logger.LogDebug("Hit rate limit, will retry in 3 seconds");
-                        await Task.Delay(3000, ct);
-
-                        result = await _kavitaPlusApiService.GetSeriesDetailAsync(data, ct);
-                    }
-                    else if (errorMessage.Contains("Unknown Series"))
-                    {
-                        series.IsBlacklisted = true;
-                        await _unitOfWork.CommitAsync(ct);
-                        await _auditService.LogMatchAsync(KavitaPlusEventType.SeriesBlacklisted, seriesId,
-                            new AuditLogMatchFailureParamsDto { SeriesName = series.Name, Reason = "unknown-series" }, AuditStatus.Failure, ct: ct);
-                    }
+                    _unitOfWork.SeriesRepository.Update(series);
+                    _unitOfWork.SeriesRepository.Update(series.Metadata);
                 }
             }
-
-            if (result == null)
+            catch (Exception ex)
             {
-                _logger.LogInformation("Hit rate limit twice, try again later");
-                await _auditService.LogMatchAsync(KavitaPlusEventType.SeriesMatchFailed, seriesId,
-                    new AuditLogMatchFailureParamsDto { SeriesName = series.Name, Reason = "rate-limit-hit" }, AuditStatus.Failure, ct: ct);
-                return _defaultReturn;
+                _logger.LogError(ex, "There was an exception when trying to write Series metadata from Kavita+");
             }
 
-            // Clear out existing results
-            var externalSeriesMetadata = await GetOrCreateExternalSeriesMetadataForSeries(seriesId, series);
-            _unitOfWork.ExternalSeriesMetadataRepository.Remove(externalSeriesMetadata.ExternalReviews);
-            _unitOfWork.ExternalSeriesMetadataRepository.Remove(externalSeriesMetadata.ExternalRatings);
-            _unitOfWork.ExternalSeriesMetadataRepository.Remove(externalSeriesMetadata.ExternalRecommendations);
-
-            // TODO: Do not hardcode - Metadata Rework
-            externalSeriesMetadata.Provider = result.MangabakaId > 0 ? MetadataProvider.Mangabaka :
-                    (result.CbrId > 0 ? MetadataProvider.ComicBookRoundup : MetadataProvider.Hardcover);
-
-            externalSeriesMetadata.ExternalReviews = result.Reviews.Select(r =>
-            {
-                var review = _mapper.Map<ExternalReview>(r);
-                review.SeriesId = externalSeriesMetadata.SeriesId;
-                return review;
-            }).ToList();
-
-            externalSeriesMetadata.ExternalRatings = result.Ratings.Select(r =>
-            {
-                var rating = _mapper.Map<ExternalRating>(r);
-                rating.SeriesId = externalSeriesMetadata.SeriesId;
-                rating.ProviderUrl = r.ProviderUrl;
-                return rating;
-            }).ToList();
-
-
-            // Recommendations
-            externalSeriesMetadata.ExternalRecommendations ??= [];
-            var recs = await ProcessRecommendations(libraryType, result.Recommendations, externalSeriesMetadata);
-
-            var extRatings = externalSeriesMetadata.ExternalRatings
-                .Where(r => r.AverageScore > 0)
-                .ToList();
-
-            externalSeriesMetadata.ValidUntilUtc = DateTime.UtcNow.Add(_externalSeriesMetadataCache);
-            externalSeriesMetadata.AverageExternalRating = extRatings.Count != 0 ? (int) extRatings
-                .Average(r => r.AverageScore) : 0;
-
-            // prefer what was passed in (manual match), fall back to what K+ returned
-            var beforeIds = new AuditLogMatchExternalIdsParamsDto { AniListId = series.AniListId, MalId = series.MalId, MangaBakaId = series.MangaBakaId, CbrId = series.CbrId, HardcoverId = series.HardcoverId };
-
-            // TODO: Need to rethink how all these Ids work and only write on MetadataFetchTrigger.OnDemand
-            externalSeriesMetadata.MalId = data.MalId ?? result.MalId ?? 0;
-            externalSeriesMetadata.AniListId = data.AniListId ?? result.AniListId ?? 0;
-            externalSeriesMetadata.CbrId = data.CbrId ?? result.CbrId ?? 0;
-            externalSeriesMetadata.MangabakaId = data.MangabakaId ?? result.MangabakaId ?? 0;
-            series.MangaBakaId = externalSeriesMetadata.MangabakaId;
-            var hardcoverId = data.HardcoverId ?? result.Series?.HardcoverId ?? series.HardcoverId;
-            var afterIds = new AuditLogMatchExternalIdsParamsDto {
-                AniListId = externalSeriesMetadata.AniListId,
-                MalId = externalSeriesMetadata.MalId,
-                MangaBakaId = series.MangaBakaId,
-                CbrId = externalSeriesMetadata.CbrId,
-                HardcoverId = hardcoverId };
-
-            await _auditService.LogMatchAsync(KavitaPlusEventType.SeriesMatched, seriesId,
-                new AuditLogMatchedParamsDto {
-                    SeriesName = series.Name,
-                    Before = beforeIds, After = afterIds,
-                    MatchedName = result.Series?.Name
-                }, ct: ct);
-
-            // If there is metadata and the user has metadata download turned on
-            var madeMetadataModification = false;
-            if (result.Series != null && (series.Library!.AllowMetadataMatching || fromMatchFlow))
-            {
-                externalSeriesMetadata.Series = await _unitOfWork.SeriesRepository.GetSeriesByIdAsync(seriesId, ct: ct);
-
-                try
-                {
-                    madeMetadataModification = await WriteExternalMetadataToSeries(result.Series, seriesId, trigger, ct);
-                    if (madeMetadataModification)
-                    {
-                        _unitOfWork.SeriesRepository.Update(series);
-                        _unitOfWork.SeriesRepository.Update(series.Metadata);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "There was an exception when trying to write Series metadata from Kavita+");
-                }
-
-            }
-
-            // WriteExternalMetadataToSeries will commit but not always
-            if (_unitOfWork.HasChanges())
-            {
-                await _unitOfWork.CommitAsync(ct);
-            }
-
-            if (madeMetadataModification)
-            {
-                // Inform the UI of the update
-                await _eventHub.SendMessageAsync(MessageFactory.ScanSeries, MessageFactory.ScanSeriesEvent(series.LibraryId, series.Id, series.Name), false, ct);
-            }
-
-            return new SeriesDetailPlusDto()
-            {
-                Recommendations = recs,
-                Ratings = result.Ratings,
-                Reviews = externalSeriesMetadata.ExternalReviews.Select(r => _mapper.Map<UserReviewDto>(r)),
-                Series = result.Series
-            };
         }
-        catch (FlurlHttpException ex)
+
+        if (_unitOfWork.HasChanges())
         {
-            var errorMessage = await ex.GetResponseStringAsync();
-            // Trim quotes if the response is a JSON string
-            errorMessage = errorMessage.Trim('"');
+            await _unitOfWork.CommitAsync(ct);
+        }
 
-            if (ex.StatusCode == 500)
-            {
-                return _defaultReturn;
-            }
+        if (madeMetadataModification)
+        {
+            // Inform the UI of the update
+            await _eventHub.SendMessageAsync(MessageFactory.ExternalMetadataUpdate, MessageFactory.ExternalMetadataUpdateEvent(series.Id), false, ct);
+        }
 
-            if (ex.StatusCode == 400 && errorMessage.Contains("Too many Requests"))
-            {
-                throw new KavitaException("Too many requests, slow down");
-            }
+        // Volume and MangaBaka chapter covers are not returned inline in the Series detail response, so fetch and apply them separately
+        try
+        {
+            await ApplyExternalCovers(series, metadataSettings, ct);
         }
         catch (Exception ex)
         {
-            if (ex.Message.Contains("Too Many Requests"))
-            {
-                throw new KavitaException("Too many requests, slow down");
-            }
-
-            _logger.LogError(ex, "Unable to fetch external series metadata from Kavita+");
+            _logger.LogWarning(ex, "[Covers] Failed to apply external covers for Series {SeriesId}", series.Id);
         }
 
-        // Blacklist the series as it wasn't found in Kavita+
-        series.IsBlacklisted = true;
-        await _unitOfWork.CommitAsync(ct);
-
-        return _defaultReturn;
+        return new SeriesDetailPlusDto
+        {
+            Recommendations = recs,
+            Ratings = result.Ratings,
+            Reviews = externalSeriesMetadata.ExternalReviews.Select(r => _mapper.Map<UserReviewDto>(r)),
+            Series = result.Series
+        };
     }
 
     public async Task<bool> WriteExternalMetadataToSeries(ExternalSeriesDetailDto externalMetadata, int seriesId, MetadataFetchTrigger trigger = MetadataFetchTrigger.OnDemand, CancellationToken ct = default)
@@ -641,64 +1038,256 @@ public class ExternalMetadataService : IExternalMetadataService
         var settings = await _unitOfWork.SettingsRepository.GetMetadataSettingDto(ct);
         if (!settings.Enabled) return false;
 
-        var series = await _unitOfWork.SeriesRepository.GetSeriesByIdAsync(seriesId, SeriesIncludes.Metadata | SeriesIncludes.Related, ct);
-        if (series == null) return false;
+        var writeLock = GetSeriesWriteLock(seriesId);
+        await writeLock.WaitAsync(ct);
 
-        var defaultAdmin = await _unitOfWork.UserRepository.GetDefaultAdminUser(ct: ct);
-
-        _logger.LogInformation("Writing External metadata to Series {SeriesName}", series.Name);
-
-        var madeModification = false;
-        var fieldChanges = new List<MetadataFieldChangeDto>();
-        var processedGenres = new List<string>();
-        var processedTags = new List<string>();
-
-        // TODO: Clean this up with a helper
-        Accumulate(ref madeModification, fieldChanges, UpdateSummary(series, settings, externalMetadata));
-        Accumulate(ref madeModification, fieldChanges, UpdateReleaseYear(series, settings, externalMetadata));
-        Accumulate(ref madeModification, fieldChanges, UpdateLocalizedName(series, settings, externalMetadata));
-        Accumulate(ref madeModification, fieldChanges, await UpdatePublicationStatus(series, settings, externalMetadata));
-        if (trigger == MetadataFetchTrigger.OnDemand)
-        {
-            Accumulate(ref madeModification, fieldChanges, UpdateExternalIds(series, externalMetadata));
-        }
-
-        // Apply field mappings
-        GenerateGenreAndTagLists(externalMetadata, settings, ref processedTags, ref processedGenres);
-
-        Accumulate(ref madeModification, fieldChanges, await UpdateGenres(series, settings, externalMetadata, processedGenres));
-        Accumulate(ref madeModification, fieldChanges, await UpdateTags(series, settings, externalMetadata, processedTags));
-        Accumulate(ref madeModification, fieldChanges, UpdateAgeRating(series, settings, processedGenres.Concat(processedTags)));
-
-        var staff = await SetNameAndAddAliases(settings, externalMetadata.Staff);
-
-        Accumulate(ref madeModification, fieldChanges, await UpdateWriters(series, settings, staff));
-        Accumulate(ref madeModification, fieldChanges, await UpdateArtists(series, settings, staff));
-        Accumulate(ref madeModification, fieldChanges, await UpdateCharacters(series, settings, externalMetadata.Characters));
-
-        Accumulate(ref madeModification, fieldChanges, await UpdateRelationships(series, settings, externalMetadata.Relations, defaultAdmin));
         try
         {
-            madeModification = await UpdateCoverImage(series, settings, externalMetadata) || madeModification;
+            var series = await _unitOfWork.SeriesRepository.GetSeriesByIdAsync(seriesId, SeriesIncludes.Metadata | SeriesIncludes.Related, ct);
+            if (series == null) return false;
+
+            var defaultAdmin = await _unitOfWork.UserRepository.GetDefaultAdminUser(ct: ct);
+
+            _logger.LogInformation("Writing External metadata to Series {SeriesName}", series.Name);
+
+            var madeModification = false;
+            var fieldChanges = new List<MetadataFieldChangeDto>();
+            var processedGenres = new List<string>();
+            var processedTags = new List<string>();
+
+
+            Accumulate(ref madeModification, fieldChanges, UpdateSummary(series, settings, externalMetadata));
+            Accumulate(ref madeModification, fieldChanges, UpdateReleaseYear(series, settings, externalMetadata));
+            Accumulate(ref madeModification, fieldChanges, await UpdatePublicationStatus(series, settings, externalMetadata));
+            Accumulate(ref madeModification, fieldChanges, UpdateExternalIds(series, externalMetadata));
+
+
+            // Apply field mappings
+            GenerateGenreAndTagLists(externalMetadata, settings, ref processedTags, ref processedGenres);
+
+            // Since tag mappings outputs a list of strings, we need to find all the tags that will be removed first, then map,
+            // then remove those that survived before writing (not age rating mapping)
+            var tagsToRemove = GetTagsToRemove(externalMetadata, settings);
+
+            // Filter out by tag-weight
+            processedTags = processedTags.Where(pt => !tagsToRemove.Contains(pt)).ToList();
+
+            Accumulate(ref madeModification, fieldChanges, await UpdateGenres(series, settings, externalMetadata, processedGenres));
+            Accumulate(ref madeModification, fieldChanges, await UpdateTags(series, settings, externalMetadata, processedTags));
+
+            // In order to ensure that a filtered weight tag doesn't get excluded, age rating is processed on ALL tags + our remapped ones
+            var allTags = externalMetadata.Tags.Select(t => t.Name)
+                .Concat(externalMetadata.Genres)
+                .Concat(processedGenres).Concat(processedTags)
+                .Distinct()
+                .ToList();
+
+            Accumulate(ref madeModification, fieldChanges, UpdateAgeRating(series, settings, externalMetadata, allTags));
+
+            var staff = await SetNameAndAddAliases(settings, externalMetadata.Staff);
+
+            // TODO: I can update Publisher as well but MB is not fully vetted out yet
+            Accumulate(ref madeModification, fieldChanges, await UpdateWriters(series, settings, staff));
+            Accumulate(ref madeModification, fieldChanges, await UpdateArtists(series, settings, staff));
+            Accumulate(ref madeModification, fieldChanges, await UpdateCharacters(series, settings, externalMetadata.Characters));
+
+            Accumulate(ref madeModification, fieldChanges, await UpdateRelationships(series, settings, externalMetadata.Relations, defaultAdmin));
+
+            if (settings.EnableName || settings.EnableLocalizedName)
+            {
+                var (namePriority, localizedNamePriority) = ResolveTitleLanguagePriorities(settings, series.LibraryId);
+
+                // The set unions NormalizedName/NormalizedLocalizedName/NormalizedOriginalName
+                // for every OTHER series in this library+format - a collision there makes the scanner's SingleOrDefault throw.
+                var takenNames = await _unitOfWork.SeriesRepository.GetTakenNormalizedNamesInLibraryAsync(
+                    series.LibraryId, series.Format, series.Id, ct);
+
+                // Name must be first, LocalizedName will drop the language code that Name eats
+                Accumulate(ref madeModification, fieldChanges,
+                    await UpdateName(series, settings, externalMetadata, namePriority, takenNames, ct));
+
+                var heldNameLanguageCode = settings.EnableName
+                    ? FindHeldLanguageCode(namePriority, externalMetadata, series.NormalizedName)
+                    : null;
+
+                Accumulate(ref madeModification, fieldChanges,
+                    await UpdateLocalizedName(series, settings, externalMetadata, localizedNamePriority, heldNameLanguageCode, takenNames, ct));
+            }
+
+            try
+            {
+                madeModification = await UpdateCoverImage(series, settings, externalMetadata) || madeModification;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to fetch cover image");
+            }
+
+            madeModification = await UpdateChapters(series, settings, externalMetadata) || madeModification;
+
+            if (fieldChanges.Count > 0)
+            {
+                await _auditService.LogMetadataAsync(seriesId, fieldChanges, ct);
+            }
+
+            return madeModification;
         }
-        catch (Exception ex)
+        finally
         {
-            _logger.LogWarning(ex, "Failed to fetch cover image");
+            writeLock.Release();
         }
+    }
 
-        madeModification = await UpdateChapters(series, settings, externalMetadata) || madeModification;
+    private static HashSet<string> GetTagsToRemove(ExternalSeriesDetailDto externalMetadata, MetadataSettingsDto settings)
+    {
+        var whitelist = settings.Whitelist is { Count: > 0 }
+            ? settings.Whitelist.Select(s => s.ToNormalized()).ToHashSet()
+            : null;
 
-        if (fieldChanges.Count > 0)
+        if (settings.FilterAboveWeight == null) return [];
+
+        return externalMetadata.Tags
+            .Where(t => t.TagWeight != null && t.TagWeight > settings.FilterAboveWeight && whitelist?.Contains(t.Name.ToNormalized()) != true)
+            .Select(t => t.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+
+    /// <summary>
+    /// Fetches volume and chapter covers from the Kavita+ covers endpoint and applies the best matches. Series and chapter
+    /// covers arrive inline in the Series detail response for comic providers; volume covers (and MangaBaka chapter covers)
+    /// are not.
+    /// </summary>
+    /// <remarks>Not run for ComicBookRoundup, whose covers come from chapter/issue metadata already.</remarks>
+    private async Task ApplyExternalCovers(Series series, MetadataSettingsDto settings, CancellationToken ct = default)
+    {
+        if (!settings.EnableVolumeCoverImage && !settings.EnableChapterCoverImage) return;
+        if (series.GetEffectiveMetadataProvider() == MetadataProvider.ComicBookRoundup) return;
+
+        // Prefer the cover based on Series/Library locale
+        var locale = series.Metadata.Language ?? series.Library?.DefaultLanguage;
+
+        // All volumes: manga chapters can live in the loose-leaf volume, so we filter loose-leaf/specials only for volume covers
+        var volumes = (await _unitOfWork.VolumeRepository.GetVolumes(series.Id, ct)).ToList();
+        if (volumes.Count == 0) return;
+
+        var covers = await GetExternalCovers(series.Id, ct: ct);
+        var volumeCovers = covers
+            .Where(c => c.Type == ExternalCoverImageType.Volume && c.Number.HasValue && !string.IsNullOrEmpty(c.Url))
+            .ToList();
+        var chapterCovers = covers
+            .Where(c => c.Type is ExternalCoverImageType.Chapter or ExternalCoverImageType.Issue
+                        && c.Number.HasValue && !string.IsNullOrEmpty(c.Url))
+            .ToList();
+        if (volumeCovers.Count == 0 && chapterCovers.Count == 0) return;
+
+        foreach (var volume in volumes)
         {
-            await _auditService.LogMetadataAsync(seriesId, fieldChanges, ct);
+            var nonSpecialChapters = volume.Chapters.Where(c => !c.IsSpecial).ToList();
+            var coveredChapterIds = new HashSet<int>();
+
+            if (settings.EnableChapterCoverImage && chapterCovers.Count > 0)
+            {
+                foreach (var chapter in nonSpecialChapters)
+                {
+                    var chapterMatch = chapterCovers.FirstOrDefault(c => c.Number!.Value.Is(chapter.MinNumber));
+                    if (chapterMatch == null) continue;
+
+                    try
+                    {
+                        if (await UpdateChapterCoverImage(chapter, settings, series.Id, chapterMatch.Url))
+                        {
+                            coveredChapterIds.Add(chapter.Id);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "[Covers] Failed to set cover for Chapter {ChapterId} in Series {SeriesId}", chapter.Id, series.Id);
+                    }
+                }
+            }
+
+            // Volume covers only apply to real volumes (skip loose-leaf/specials)
+            if (!settings.EnableVolumeCoverImage) continue;
+            if (volume.MinNumber.Is(Parser.LooseLeafVolumeNumber) || volume.MinNumber.Is(Parser.SpecialVolumeNumber)) continue;
+            if (volume.CoverImageLocked && !HasForceOverride(settings, volume, MetadataSettingField.VolumeCovers)) continue;
+
+            try
+            {
+                if (nonSpecialChapters.Count == 1)
+                {
+                    // Single-chapter volume reuses its chapter's cover
+                    var chapter = nonSpecialChapters[0];
+
+                    // Try and get the locale variant, else fallback to whatever we can
+
+
+                    // Prefer a chapter-scoped cover, fall back to the volume-scoped one
+                    var match = chapterCovers
+                                    .Where(c => c.Language == locale)
+                                    .FirstOrDefault(c => c.Number!.Value.Is(chapter.MinNumber))
+                                ?? volumeCovers
+                                    .Where(c => c.Language == locale)
+                                    .FirstOrDefault(c => c.Number!.Value.Is(volume.MinNumber));
+
+                    if (match == null)
+                    {
+                        match = chapterCovers
+                                    .FirstOrDefault(c => c.Number!.Value.Is(chapter.MinNumber))
+                                ?? volumeCovers
+                                    .FirstOrDefault(c => c.Number!.Value.Is(volume.MinNumber));
+                    }
+
+                    if (match == null) continue;
+
+                    // If the chapter loop didn't already write it, download onto the chapter now (bypassing the chapter-cover setting)
+                    if (!coveredChapterIds.Contains(chapter.Id))
+                    {
+                        var chooseBetterImage = !chapter.HasSetKPlusMetadata(MetadataSettingField.ChapterCovers);
+                        chapter.AddKPlusOverride(MetadataSettingField.ChapterCovers);
+                        await _coverDbService.SetChapterCoverByUrl(chapter, match.Url, false, chooseBetterImage, ct);
+                    }
+
+                    volume.AddKPlusOverride(MetadataSettingField.VolumeCovers);
+                    await _coverDbService.SetVolumeCoverFromChapter(volume, chapter, ct);
+                    await LogVolumeCoverAudit(series.Id, volume, match.Url, ct);
+                }
+                else
+                {
+                    var match = volumeCovers.FirstOrDefault(c => c.Number!.Value.Is(volume.MinNumber));
+                    if (match == null) continue;
+
+                    // Only choose the better image the first time; once K+ owns the cover, overwrite freely
+                    var chooseBetterImage = !volume.HasSetKPlusMetadata(MetadataSettingField.VolumeCovers);
+                    volume.AddKPlusOverride(MetadataSettingField.VolumeCovers);
+                    await _coverDbService.SetVolumeCoverByUrl(volume, match.Url, false, chooseBetterImage, ct);
+                    await LogVolumeCoverAudit(series.Id, volume, match.Url, ct);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "[Covers] Failed to set cover for Volume {VolumeId} ({VolumeName}) in Series {SeriesId}",
+                    volume.Id, volume.Name, series.Id);
+            }
         }
 
-        return madeModification;
+        if (_unitOfWork.HasChanges())
+        {
+            await _unitOfWork.CommitAsync(ct);
+        }
+    }
+
+    private async Task LogVolumeCoverAudit(int seriesId, Volume volume, string coverUrl, CancellationToken ct)
+    {
+        await _auditService.LogAsync(KavitaPlusAuditCategory.Metadata, KavitaPlusEventType.VolumeCoverUpdated, AuditStatus.Success,
+            AuditSubjectType.Volume, seriesId: seriesId, subjectId: volume.Id,
+            payload: new AuditLogVolumeCoverParamsDto { VolumeNumber = volume.GetNumberTitle(), CoverUrl = coverUrl }, ct: ct);
     }
 
     public async Task<IList<ExternalCoverResponseDto>> GetExternalCovers(int seriesId, int? volumeId = null, int? chapterId = null, CancellationToken ct = default)
     {
-        var series = await _unitOfWork.SeriesRepository.GetSeriesByIdAsync(seriesId, SeriesIncludes.Metadata | SeriesIncludes.Chapters, ct: ct);
+        var series = await _unitOfWork.SeriesRepository.GetSeriesByIdAsync(seriesId,
+            SeriesIncludes.Metadata | SeriesIncludes.Chapters | SeriesIncludes.Library, ct: ct);
         if (series == null) throw new KavitaException("Series not found");
 
         var libraryType = await _unitOfWork.LibraryRepository.GetLibraryTypeAsync(series.LibraryId, ct);
@@ -715,7 +1304,8 @@ public class ExternalMetadataService : IExternalMetadataService
             MalId = series.MalId,
             MetronId = series.MetronId,
             CbrId = series.CbrId,
-            IsStandAlone = series.Volumes.Sum(v => v.Chapters.Count) == 1, // TODO: Temp code, update to series field
+            IsStandAlone = series.IsStandAlone,
+            MetadataProvider = series.GetEffectiveMetadataProvider()
         };
 
         if (volumeId.HasValue)
@@ -820,6 +1410,7 @@ public class ExternalMetadataService : IExternalMetadataService
     {
         externalMetadata.Tags ??= [];
         externalMetadata.Genres ??= [];
+
         GenerateGenreAndTagLists(externalMetadata.Genres, externalMetadata.Tags.Select(t => t.Name).ToList(),
             settings, ref processedTags, ref processedGenres);
     }
@@ -883,7 +1474,8 @@ public class ExternalMetadataService : IExternalMetadataService
         GenerateGenreAndTagLists(genres, tags, settings, ref processedTags, ref processedGenres);
     }
 
-    private async Task<(bool, MetadataFieldChangeDto?)> UpdateRelationships(Series series, MetadataSettingsDto settings, IList<SeriesRelationship>? externalMetadataRelations, AppUser defaultAdmin)
+    private async Task<(bool, MetadataFieldChangeDto?)> UpdateRelationships(Series series, MetadataSettingsDto settings,
+        IList<SeriesRelationship>? externalMetadataRelations, AppUser defaultAdmin)
     {
         if (!settings.EnableRelationships) return (false, null);
 
@@ -895,53 +1487,79 @@ public class ExternalMetadataService : IExternalMetadataService
         var addedRelations = new List<object>();
         foreach (var relation in externalMetadataRelations.Where(r => r.Relation != RelationKind.Parent))
         {
-            List<string> names = new [] {relation.SeriesName.PreferredTitle, relation.SeriesName.RomajiTitle, relation.SeriesName.EnglishTitle, relation.SeriesName.NativeTitle}.Where(s => !string.IsNullOrEmpty(s)).ToList()!;
-            var relatedSeries = await _unitOfWork.SeriesRepository.GetSeriesByAnyNameAsync(
+            List<string> names = new [] {
+                    relation.SeriesName.PreferredTitle,
+                    relation.SeriesName.RomajiTitle,
+                    relation.SeriesName.EnglishTitle,
+                    relation.SeriesName.NativeTitle}
+                .Concat(relation.Series?.Synonyms ?? [])
+                .Where(s => !string.IsNullOrEmpty(s)).ToList()!;
+
+            var externalIds = new ExternalMetadataIdsDto
+            {
+                AniListId = relation.AniListId,
+                MalId = relation.MalId,
+                MangabakaId = relation.MangabakaId,
+                PlusMediaFormat = relation.Format,
+            };
+
+            var formatTypes = relation.Format.GetMangaFormats();
+
+            var relatedSeriesList = await _unitOfWork.SeriesRepository.GetSeriesFromExternalMetadata(
                 names,
-                relation.PlusMediaFormat.GetMangaFormats(),
+                formatTypes,
                 defaultAdmin.Id,
-                relation.AniListId,
+                externalIds,
                 SeriesIncludes.Related);
 
-            // Skip if no related series found or series is the parent
-            if (relatedSeries == null || relatedSeries.Id == series.Id || relation.Relation == RelationKind.Parent) continue;
-
-            // Check if the relationship already exists
-            var relationshipExists = series.Relations.Any(r =>
-                r.TargetSeriesId == relatedSeries.Id && r.RelationKind == relation.Relation);
-
-            if (relationshipExists) continue;
-
-            // Add new relationship
-            var newRelation = new SeriesRelation
+            foreach (var relatedSeries in relatedSeriesList)
             {
-                RelationKind = relation.Relation,
-                TargetSeriesId = relatedSeries.Id,
-                SeriesId = series.Id,
-            };
-            series.Relations.Add(newRelation);
-            addedRelations.Add(new { relatedSeriesName = relatedSeries.Name, relatedSeriesId = relatedSeries.Id, kind = relation.Relation.ToString() });
+                // Skip if no related series found or series is the parent
+                if (relatedSeries.Id == series.Id || relation.Relation == RelationKind.Parent) continue;
 
-            // Handle sequel/prequel: add reverse relationship
-            if (relation.Relation is RelationKind.Prequel or RelationKind.Sequel)
-            {
-                var reverseExists = relatedSeries.Relations.Any(r =>
-                    r.TargetSeriesId == series.Id && r.RelationKind == GetReverseRelation(relation.Relation));
+                // Check if the relationship already exists
+                var relationshipExists = series.Relations.Any(r =>
+                    r.TargetSeriesId == relatedSeries.Id && r.RelationKind == relation.Relation);
 
-                if (!reverseExists)
+                if (relationshipExists) continue;
+
+                // Add new relationship
+                var newRelation = new SeriesRelation
                 {
-                    var reverseRelation = new SeriesRelation
-                    {
-                        RelationKind = GetReverseRelation(relation.Relation),
-                        TargetSeriesId = series.Id,
-                        SeriesId = relatedSeries.Id,
-                    };
-                    relatedSeries.Relations.Add(reverseRelation);
-                    _unitOfWork.SeriesRepository.Attach(reverseRelation);
-                }
-            }
+                    RelationKind = relation.Relation,
+                    TargetSeriesId = relatedSeries.Id,
+                    SeriesId = series.Id,
+                };
+                series.Relations.Add(newRelation);
+                addedRelations.Add(new
+                {
+                    relatedSeriesName = relatedSeries.Name,
+                    relatedSeriesId = relatedSeries.Id,
+                    relatedSeriesLibraryId = relatedSeries.LibraryId,
+                    kind = (int) relation.Relation
+                });
 
-            _unitOfWork.SeriesRepository.Update(series);
+                // Handle sequel/prequel: add reverse relationship
+                if (relation.Relation is RelationKind.Prequel or RelationKind.Sequel)
+                {
+                    var reverseExists = relatedSeries.Relations.Any(r =>
+                        r.TargetSeriesId == series.Id && r.RelationKind == GetReverseRelation(relation.Relation));
+
+                    if (!reverseExists)
+                    {
+                        var reverseRelation = new SeriesRelation
+                        {
+                            RelationKind = GetReverseRelation(relation.Relation),
+                            TargetSeriesId = series.Id,
+                            SeriesId = relatedSeries.Id,
+                        };
+                        relatedSeries.Relations.Add(reverseRelation);
+                        _unitOfWork.SeriesRepository.Attach(reverseRelation);
+                    }
+                }
+
+                _unitOfWork.SeriesRepository.Update(series);
+            }
         }
 
         if (!_unitOfWork.HasChanges()) return (false, null);
@@ -1024,6 +1642,7 @@ public class ExternalMetadataService : IExternalMetadataService
         }
 
         series.Metadata.AddKPlusOverride(MetadataSettingField.People);
+        series.Metadata.CharacterLocked = true;
 
         return (true, new MetadataFieldChangeDto(MetadataFieldChangeKind.Characters, null, externalCharacters.Select(c => c.Name).ToList()));
     }
@@ -1033,7 +1652,7 @@ public class ExternalMetadataService : IExternalMetadataService
         if (!settings.EnablePeople) return (false, null);
 
         var upstreamArtists = staff
-            .Where(s => s.Role is "Art" or "Story & Art")
+            .Where(s => _artistRoleStrings.Contains(s.Role))
             .ToList();
 
         if (upstreamArtists.Count == 0) return (false, null);
@@ -1054,6 +1673,7 @@ public class ExternalMetadataService : IExternalMetadataService
             {
                 Name = w.Name.Trim(),
                 AniListId = ExternalIdParser.GetAniListStaffId(w.Url),
+                HardcoverId = ExternalIdParser.GetHardcoverStaffId(w.Url),
                 Description = StringHelper.CorrectUrls(StringHelper.RemoveSourceInDescription(StringHelper.SquashBreaklines(w.Description))),
             })
             .Concat(series.Metadata.People
@@ -1081,6 +1701,7 @@ public class ExternalMetadataService : IExternalMetadataService
 
         await DownloadAndSetPersonCovers(upstreamArtists);
         series.Metadata.AddKPlusOverride(MetadataSettingField.People);
+        series.Metadata.CoverArtistLocked = true;
 
         return (true, new MetadataFieldChangeDto(MetadataFieldChangeKind.Artists, null, upstreamArtists.Select(a => a.Name).ToList()));
     }
@@ -1090,7 +1711,7 @@ public class ExternalMetadataService : IExternalMetadataService
         if (!settings.EnablePeople) return (false, null);
 
         var upstreamWriters = staff
-            .Where(s => s.Role is "Story" or "Story & Art")
+            .Where(s => _writerRoleStrings.Contains(s.Role))
             .ToList();
 
         if (upstreamWriters.Count == 0) return (false, null);
@@ -1111,6 +1732,7 @@ public class ExternalMetadataService : IExternalMetadataService
             {
                 Name = w.Name.Trim(),
                 AniListId = ExternalIdParser.GetAniListStaffId(w.Url),
+                HardcoverId = ExternalIdParser.GetHardcoverStaffId(w.Url),
                 Description = StringHelper.CorrectUrls(StringHelper.RemoveSourceInDescription(StringHelper.SquashBreaklines(w.Description))),
             })
             .Concat(series.Metadata.People
@@ -1138,6 +1760,7 @@ public class ExternalMetadataService : IExternalMetadataService
 
         await DownloadAndSetPersonCovers(upstreamWriters);
         series.Metadata.AddKPlusOverride(MetadataSettingField.People);
+        series.Metadata.WriterLocked = true;
 
         return (true, new MetadataFieldChangeDto(MetadataFieldChangeKind.Writers, null, upstreamWriters.Select(w => w.Name).ToList()));
     }
@@ -1260,8 +1883,10 @@ public class ExternalMetadataService : IExternalMetadataService
         return (false, null);
     }
 
-    private (bool, MetadataFieldChangeDto?) UpdateAgeRating(Series series, MetadataSettingsDto settings, IEnumerable<string> allExternalTags)
+    private (bool, MetadataFieldChangeDto?) UpdateAgeRating(Series series, MetadataSettingsDto settings, ExternalSeriesDetailDto externalMetadata, IEnumerable<string> allExternalTags)
     {
+        if (!settings.EnableAgeRating) return (false, null);
+
         if (series.Metadata.AgeRatingLocked && !HasForceOverride(settings, series.Metadata, MetadataSettingField.AgeRating))
         {
             return (false, null);
@@ -1274,14 +1899,29 @@ public class ExternalMetadataService : IExternalMetadataService
                 .Concat(series.Metadata.Tags.Select(g => g.Title));
 
             var from = series.Metadata.AgeRating;
-            var ageRating = DetermineAgeRating(totalTags, settings.AgeRatingMappings);
-            if (series.Metadata.AgeRating <= ageRating)
-            {
-                series.Metadata.AgeRating = ageRating;
-                series.Metadata.AddKPlusOverride(MetadataSettingField.AgeRating);
 
-                return (true, new MetadataFieldChangeDto(MetadataFieldChangeKind.AgeRating, from.ToString(), ageRating.ToString()));
+            // Find the highest age rating from the different mapping mechanisms
+            var externalAgeRating = externalMetadata.AgeRating;
+            var baseDerivedAgeRating = !string.IsNullOrEmpty(externalMetadata.AgeRatingRaw) ?
+                DetermineAgeRating([externalMetadata.AgeRatingRaw], settings.ExternalAgeRatingMappings)
+                : AgeRating.Unknown;
+            var tagDerivedAgeRating = DetermineAgeRating(totalTags, settings.AgeRatingMappings);
+
+            var kPlusRating = baseDerivedAgeRating;
+            if (string.IsNullOrEmpty(externalMetadata.AgeRatingRaw))
+            {
+                kPlusRating = externalAgeRating;
             }
+
+            // If the admin set up a raw mapping, then we use that, otherwise fallback to Kavita+'s mapping
+            var toSetAgeRating = new[]{from, kPlusRating, tagDerivedAgeRating}.Max();
+
+            if (toSetAgeRating == AgeRating.Unknown || toSetAgeRating == from) return (false, null);
+
+            series.Metadata.AgeRating = toSetAgeRating;
+            series.Metadata.AddKPlusOverride(MetadataSettingField.AgeRating);
+            series.Metadata.AgeRatingLocked = true;
+            return (true, new MetadataFieldChangeDto(MetadataFieldChangeKind.AgeRating, from.ToString(), series.Metadata.AgeRating.ToString()));
         }
         catch (Exception ex)
         {
@@ -1337,34 +1977,61 @@ public class ExternalMetadataService : IExternalMetadataService
     private async Task<bool> UpdateChapters(Series series, MetadataSettingsDto settings,
         ExternalSeriesDetailDto externalMetadata)
     {
-        if (externalMetadata.PlusMediaFormat != PlusMediaFormat.Comic) return false;
-
         if (externalMetadata.ChapterDtos == null || externalMetadata.ChapterDtos.Count == 0) return false;
 
         // Get all volumes and chapters
         var madeModification = false;
         var allChapters =  await _unitOfWork.ChapterRepository.GetAllChaptersForSeries(series.Id);
 
-        var matchedChapters = allChapters
-            .Join(
-                externalMetadata.ChapterDtos,
-                chapter => chapter.Range,
-                dto => dto.IssueNumber,
-                (chapter, dto) => (chapter, dto)
-            )
-            .ToList();
+        List<(Chapter, ExternalChapterDto)> matchedChapters = [];
+
+        if (externalMetadata.IsStandAlone)
+        {
+            if (series.Volumes.Sum(v => v.Chapters.Count) != 1)
+            {
+                _logger.LogWarning("Series {SeriesName} ({SeriesId}) has more than one chapter. But is matched against a standalone series Skipping chapter update.", series.Name, series.Id);
+                return false;
+            }
+
+            if (externalMetadata.ChapterDtos.Count != 1)
+            {
+                return false;
+            }
+
+            matchedChapters.Add((allChapters[0], externalMetadata.ChapterDtos[0]));
+        }
+        else
+        {
+            matchedChapters = allChapters
+                .Join(
+                    externalMetadata.ChapterDtos,
+                    chapter => Parser.IsLooseLeafVolume(chapter.Range) ? chapter.Volume.Name : chapter.Range,
+                    dto => dto.IssueNumber.Replace(',', '.'), // Ensure comma's are dots
+                    (chapter, dto) => (chapter, dto)
+                )
+                .ToList();
+        }
 
         foreach (var (chapter, potentialMatch) in matchedChapters)
         {
-            _logger.LogDebug("Updating {SeriesName} ({SeriesId}) - Chapter {ChapterNumber} with metadata", series.Name, series.Id, chapter.Range);
+            var usedRange = Parser.IsLooseLeafVolume(chapter.Range) ? chapter.Volume.Name : chapter.Range;
+            var usedType = Parser.IsLooseLeafVolume(chapter.Range) ? "Volume" : "Chapter";
+
+            _logger.LogDebug("Updating {SeriesName} ({SeriesId}) - {Type} {ChapterNumber} with metadata. Matched to IssueNumber: {IssueNumber} - HardcoverId: {HardcoverId} - MangaBakaWorkId: {WorkId}",
+                series.Name, series.Id, usedType, usedRange, potentialMatch.IssueNumber, potentialMatch.HardcoverId, potentialMatch.MangaBakaWorkId);
             var chapterFieldChanges = new List<MetadataFieldChangeDto>();
 
             Accumulate(ref madeModification, chapterFieldChanges, UpdateChapterTitle(chapter, settings, potentialMatch.Title, series.Name));
             Accumulate(ref madeModification, chapterFieldChanges, UpdateChapterSummary(chapter, settings, potentialMatch.Summary));
             Accumulate(ref madeModification, chapterFieldChanges, UpdateChapterReleaseDate(chapter, settings, potentialMatch.ReleaseDate));
+            Accumulate(ref madeModification, chapterFieldChanges, UpdateChapterAgeRating(chapter, settings, series.Metadata.AgeRating));
 
             var hasUpdatedPublisher = await UpdateChapterPublisher(chapter, settings, potentialMatch.Publisher);
-            if (hasUpdatedPublisher) chapter.AddKPlusOverride(MetadataSettingField.ChapterPublisher);
+            if (hasUpdatedPublisher)
+            {
+                chapter.AddKPlusOverride(MetadataSettingField.ChapterPublisher);
+                chapter.PublisherLocked = true;
+            }
             madeModification = hasUpdatedPublisher || madeModification;
 
             madeModification = await UpdateChapterPeople(chapter, settings, PersonRole.CoverArtist, potentialMatch.Artists) || madeModification;
@@ -1373,13 +2040,22 @@ public class ExternalMetadataService : IExternalMetadataService
             madeModification = await UpdateChapterCoverImage(chapter, settings, series.Id, potentialMatch.CoverImageUrl) || madeModification;
             madeModification = await UpdateExternalChapterMetadata(chapter, settings, potentialMatch) || madeModification;
 
+            if (potentialMatch.HardcoverId is > 0)
+            {
+                chapterFieldChanges.Add(new MetadataFieldChangeDto(MetadataFieldChangeKind.ExternalIds, new { hardcoverId = chapter.HardcoverId }, new { hardcoverId = potentialMatch.HardcoverId }));
+                chapter.HardcoverId = potentialMatch.HardcoverId.Value;
+            }
+
             if (chapterFieldChanges.Count > 0)
             {
                 await _auditService.LogChapterMetadataAsync(chapter.Id, series.Id, chapterFieldChanges);
             }
 
-            _unitOfWork.ChapterRepository.Update(chapter);
-            await _unitOfWork.CommitAsync();
+            if (madeModification)
+            {
+                _unitOfWork.ChapterRepository.Update(chapter);
+                await _unitOfWork.CommitAsync();
+            }
         }
 
         return madeModification;
@@ -1493,7 +2169,7 @@ public class ExternalMetadataService : IExternalMetadataService
             return (false, null);
         }
 
-        if (!string.IsNullOrWhiteSpace(summary) && !HasForceOverride(settings, chapter, MetadataSettingField.ChapterSummary))
+        if (!string.IsNullOrWhiteSpace(chapter.Summary) && !HasForceOverride(settings, chapter, MetadataSettingField.ChapterSummary))
         {
             return (false, null);
         }
@@ -1501,6 +2177,7 @@ public class ExternalMetadataService : IExternalMetadataService
         var from = chapter.Summary;
         chapter.Summary = StringHelper.RemoveSourceInDescription(StringHelper.SquashBreaklines(summary));
         chapter.AddKPlusOverride(MetadataSettingField.ChapterSummary);
+        chapter.SummaryLocked = true;
 
         return (true, new MetadataFieldChangeDto(MetadataFieldChangeKind.Summary, from, chapter.Summary));
     }
@@ -1524,8 +2201,24 @@ public class ExternalMetadataService : IExternalMetadataService
         var from = chapter.TitleName;
         chapter.TitleName = title;
         chapter.AddKPlusOverride(MetadataSettingField.ChapterTitle);
+        chapter.TitleNameLocked = true;
 
         return (true, new MetadataFieldChangeDto(MetadataFieldChangeKind.Title, from, title));
+    }
+
+    private static (bool, MetadataFieldChangeDto?) UpdateChapterAgeRating(Chapter chapter, MetadataSettingsDto settings, AgeRating ageRating)
+    {
+        if (chapter.AgeRatingLocked && !HasForceOverride(settings, chapter, MetadataSettingField.ChapterAgeRating))
+        {
+            return (false, null);
+        }
+
+        var from = chapter.AgeRating;
+        chapter.AgeRating = ageRating;
+        chapter.AddKPlusOverride(MetadataSettingField.ChapterAgeRating);
+        chapter.AgeRatingLocked = true;
+
+        return (true, new MetadataFieldChangeDto(MetadataFieldChangeKind.AgeRating, from, ageRating));
     }
 
     private static (bool, MetadataFieldChangeDto?) UpdateChapterReleaseDate(Chapter chapter, MetadataSettingsDto settings, DateTime? releaseDate)
@@ -1547,6 +2240,7 @@ public class ExternalMetadataService : IExternalMetadataService
         var from = chapter.ReleaseDate;
         chapter.ReleaseDate = releaseDate.Value;
         chapter.AddKPlusOverride(MetadataSettingField.ChapterReleaseDate);
+        chapter.ReleaseDateLocked = true;
 
         return (true, new MetadataFieldChangeDto(MetadataFieldChangeKind.ReleaseDate, from, releaseDate.Value));
     }
@@ -1645,6 +2339,9 @@ public class ExternalMetadataService : IExternalMetadataService
         _unitOfWork.ChapterRepository.Update(chapter);
         await _unitOfWork.CommitAsync();
 
+        chapter.AddKPlusOverride(MetadataSettingField.People);
+        chapter.LockPersonRole(role);
+
         return true;
     }
 
@@ -1692,11 +2389,193 @@ public class ExternalMetadataService : IExternalMetadataService
         var from = series.Metadata.ReleaseYear;
         series.Metadata.ReleaseYear = externalMetadata.StartDate.Value.Year;
         series.Metadata.AddKPlusOverride(MetadataSettingField.StartDate);
+        series.Metadata.ReleaseYearLocked = true;
 
         return (true, new MetadataFieldChangeDto(MetadataFieldChangeKind.ReleaseYear, from, series.Metadata.ReleaseYear));
     }
 
-    private static (bool, MetadataFieldChangeDto?) UpdateLocalizedName(Series series, MetadataSettingsDto settings, ExternalSeriesDetailDto externalMetadata)
+    /// <summary>
+    /// Resolves which language priority lists apply to a Series. A library override replaces the global settings
+    /// outright, including any field left blank on it.
+    /// </summary>
+    /// <remarks>
+    /// A blank field means "no languages", which resolves no candidate and therefore writes nothing. That is
+    /// deliberate: overriding a library and clearing a field is how an admin opts that field out for the library.
+    /// </remarks>
+    private static (IReadOnlyList<string> Name, IReadOnlyList<string> LocalizedName) ResolveTitleLanguagePriorities(
+        MetadataSettingsDto settings, int libraryId)
+    {
+        if (settings.LibraryLanguageTitleOverrides.TryGetValue(libraryId, out var libraryOverride) && libraryOverride != null)
+        {
+            return (libraryOverride.NamePriority, libraryOverride.LocalizedNamePriority);
+        }
+
+        var global = settings.GlobalLanguageTitleSettings;
+        return (global.NamePriority, global.LocalizedNamePriority);
+    }
+
+    /// <summary>
+    /// Yields every candidate title in the admin's priority order, best-first, so a caller can walk to the next
+    /// candidate when one is rejected instead of giving up on the whole field.
+    /// </summary>
+    /// <remarks>
+    /// Walks every title within a language, not just the first. K+ orders each list best-first, so when
+    /// <c>en[0]</c> collides <c>en[1]</c> is still a better answer than dropping English entirely.
+    /// </remarks>
+    private static IEnumerable<(string Title, string LanguageCode)> EnumerateTitlesByPriority(
+        IReadOnlyList<string> priorities, ExternalSeriesDetailDto externalMetadata)
+    {
+        // Not gated on LocalizedTitles being non-empty: the {Native} token resolves from Titles instead, and a
+        // provider can send a native title with no per-language breakdown at all.
+        if (priorities.Count == 0) yield break;
+
+        // K+ sends canonical BCP-47 casing ("ja-Latn", "pt-BR") but admins type freely and System.Text.Json hands
+        // us an ordinal dictionary, so "ja-latn" would miss. Re-key case-insensitively, first entry wins.
+        var titlesByLanguage = new Dictionary<string, IList<LocalizedTitleDto>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var pair in externalMetadata.LocalizedTitles)
+        {
+            titlesByLanguage.TryAdd(pair.Key, pair.Value);
+        }
+
+        foreach (var languageCode in priorities)
+        {
+            // // Since {Native}/{Romaji} is not a languageCode, we need to handle separately and first
+            if (LanguageCodeHelper.IsNativeToken(languageCode))
+            {
+                var native = externalMetadata.Titles?.NativeTitle;
+                if (!string.IsNullOrWhiteSpace(native))
+                {
+                    yield return (native.Trim(), LanguageCodeHelper.NativeToken);
+                }
+                continue;
+            }
+
+            if (LanguageCodeHelper.IsRomajiToken(languageCode))
+            {
+                var romaji = externalMetadata.Titles?.RomajiTitle;
+                if (!string.IsNullOrWhiteSpace(romaji))
+                {
+                    yield return (romaji.Trim(), LanguageCodeHelper.RomajiToken);
+                }
+                continue;
+            }
+
+            if (!titlesByLanguage.TryGetValue(languageCode, out var titles)) continue;
+
+            foreach (var title in titles)
+            {
+                if (string.IsNullOrWhiteSpace(title.Title)) continue;
+                yield return (title.Title.Trim(), languageCode);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Finds which priority language code produced the name the Series currently holds, or null when none did.
+    /// </summary>
+    /// <remarks>
+    /// Matching on the value rather than on our last write is what makes this correct across re-runs and for
+    /// user-locked names: if the admin locked Name to something no provider language produces, nothing is
+    /// excluded from the LocalizedName list and the value-level self checks still prevent a duplicate.
+    /// </remarks>
+    private static string? FindHeldLanguageCode(IReadOnlyList<string> priorities,
+        ExternalSeriesDetailDto externalMetadata, string? normalizedName)
+    {
+        if (string.IsNullOrEmpty(normalizedName)) return null;
+
+        foreach (var (title, languageCode) in EnumerateTitlesByPriority(priorities, externalMetadata))
+        {
+            if (title.ToNormalized() == normalizedName) return languageCode;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Writes the Series' visible Name from external metadata when enabled and not locked by the user.
+    /// OriginalName remains the on-disk anchor, so this rename stays scan-safe. Walks down the admin's language
+    /// priority list, skipping any candidate that would collide (normalized) with another series in the library+format.
+    /// </summary>
+    private async Task<(bool, MetadataFieldChangeDto?)> UpdateName(Series series, MetadataSettingsDto settings,
+        ExternalSeriesDetailDto externalMetadata, IReadOnlyList<string> namePriority,
+        IReadOnlySet<string> takenNames, CancellationToken ct)
+    {
+        if (!settings.EnableName) return (false, null);
+
+        if (series.NameLocked && !HasForceOverride(settings, series.Metadata, MetadataSettingField.Name))
+        {
+            return (false, null);
+        }
+
+        string? chosen = null;
+        string? chosenLanguageCode = null;
+
+        foreach (var (title, languageCode) in EnumerateTitlesByPriority(namePriority, externalMetadata))
+        {
+            var normalized = title.ToNormalized();
+            if (string.IsNullOrEmpty(normalized)) continue;
+
+            // The best candidate is already our Name. Stop rather than continue - sliding to a lower-priority
+            // language here would rename the series away from a title it correctly holds.
+            if (normalized == series.NormalizedName)
+            {
+                if (string.Equals(title, series.Name, StringComparison.Ordinal)) return (false, null);
+
+                // If the case differs, we need to allow the change
+                chosen = title;
+                chosenLanguageCode = languageCode;
+                break;
+            }
+
+            // Never create a normalized collision - it would make the scanner's SingleOrDefault lookup throw
+            if (takenNames.Contains(normalized)) continue;
+
+            chosen = title;
+            chosenLanguageCode = languageCode;
+            break;
+        }
+
+        if (chosen == null)
+        {
+            _logger.LogDebug(
+                "[K+] Skipping name write for Series {SeriesId}: no unique candidate matched the configured languages",
+                series.Id);
+            return (false, null);
+        }
+
+        if (await WouldOrphanMergedFiles(series, series.Name, chosen, series.NormalizedLocalizedName, series.NormalizedOriginalName, ct))
+        {
+            _logger.LogDebug("[K+] Skipping name write for Series {SeriesId}: current name anchors merged files on disk", series.Id);
+            return (false, null);
+        }
+
+        var from = series.Name;
+        var fromSortName = series.SortName;
+        series.Name = chosen;
+        series.NormalizedName = chosen.ToNormalized();
+        series.SortName = series.Library is {RemovePrefixForSortName: true}
+            ? BookSortTitlePrefixHelper.GetSortTitle(series.Name)
+            : series.Name;
+
+        series.NameLocked = true;
+        series.SortNameLocked = fromSortName != series.SortName;
+        series.Metadata.AddKPlusOverride(MetadataSettingField.Name);
+        series.Metadata.AddKPlusOverride(MetadataSettingField.SortName);
+
+        return (true, new MetadataFieldChangeDto(MetadataFieldChangeKind.Name, from, series.Name, chosenLanguageCode));
+    }
+
+    /// <summary>
+    /// Writes the Series' LocalizedName from external metadata, walking down the admin's language priority list
+    /// and skipping any candidate that would collide with another series or with this Series' own name fields.
+    /// </summary>
+    /// <param name="heldNameLanguageCode">
+    /// The language code Series.Name currently holds. Dropped from the priority list so the two fields never
+    /// resolve from the same language.
+    /// </param>
+    private async Task<(bool, MetadataFieldChangeDto?)> UpdateLocalizedName(Series series, MetadataSettingsDto settings,
+        ExternalSeriesDetailDto externalMetadata, IReadOnlyList<string> localizedNamePriority,
+        string? heldNameLanguageCode, IReadOnlySet<string> takenNames, CancellationToken ct)
     {
         if (!settings.EnableLocalizedName) return (false, null);
 
@@ -1710,32 +2589,97 @@ public class ExternalMetadataService : IExternalMetadataService
             return (false, null);
         }
 
-        var from = series.LocalizedName;
-
-        // We need to make the best appropriate guess
-        if (externalMetadata.Name == series.Name)
+        // If Name took a language, LocalizedName can't have it
+        if (!string.IsNullOrEmpty(heldNameLanguageCode))
         {
-            // Choose closest (usually last) synonym
-            var validSynonyms = externalMetadata.Synonyms
-                .Where(IsRomanCharacters)
-                .Where(s => s.ToNormalized() != series.Name.ToNormalized())
+            localizedNamePriority = localizedNamePriority
+                .Where(c => !string.Equals(c, heldNameLanguageCode, StringComparison.OrdinalIgnoreCase))
                 .ToList();
-
-            if (validSynonyms.Count == 0) return (false, null);
-
-            series.LocalizedName = validSynonyms[^1];
-            series.LocalizedNameLocked = true;
         }
-        else if (IsRomanCharacters(externalMetadata.Name))
+
+        string? chosen = null;
+        string? chosenLanguageCode = null;
+
+        foreach (var (title, languageCode) in EnumerateTitlesByPriority(localizedNamePriority, externalMetadata))
         {
-            series.LocalizedName = externalMetadata.Name;
-            series.LocalizedNameLocked = true;
+            var normalized = title.ToNormalized();
+            if (string.IsNullOrEmpty(normalized)) continue;
+
+            // A localized name that normalizes to another series' Name/LocalizedName/OriginalName in the same
+            // library+format breaks the scanner
+            if (takenNames.Contains(normalized)) continue;
+
+            // takenNames excludes this Series, so our own columns need checking separately. Dropping the language
+            // code above is not enough - two languages can carry the same title text (en and ja-Latn "Bleach").
+            // series.NormalizedName is already the post-UpdateName value here.
+            if (normalized == series.NormalizedName) continue;
+
+            chosen = title;
+            chosenLanguageCode = languageCode;
+            break;
         }
 
+        if (chosen == null)
+        {
+            _logger.LogDebug(
+                "[K+] Skipping localized name write for Series {SeriesId}: no unique candidate matched the configured languages",
+                series.Id);
+            return (false, null);
+        }
 
+        if (await WouldOrphanMergedFiles(series, series.LocalizedName, chosen, series.NormalizedName, series.NormalizedOriginalName, ct))
+        {
+            _logger.LogDebug("[K+] Skipping localized name write for Series {SeriesId}: current value anchors merged files on disk", series.Id);
+            return (false, null);
+        }
+
+        var from = series.LocalizedName;
+        series.LocalizedName = chosen;
+        series.NormalizedLocalizedName = chosen.ToNormalized();
+        series.LocalizedNameLocked = true;
         series.Metadata.AddKPlusOverride(MetadataSettingField.LocalizedName);
 
-        return (true, new MetadataFieldChangeDto(MetadataFieldChangeKind.LocalizedName, from, series.LocalizedName));
+        return (true, new MetadataFieldChangeDto(MetadataFieldChangeKind.LocalizedName, from, series.LocalizedName, chosenLanguageCode));
+    }
+
+    /// <inheritdoc />
+    public Task<bool> WouldNameChangeOrphanMergedFiles(Series series, string? proposedName, CancellationToken ct = default)
+    {
+        return WouldOrphanMergedFiles(series, series.Name, proposedName ?? string.Empty,
+            series.NormalizedLocalizedName, series.NormalizedOriginalName, ct);
+    }
+
+    /// <inheritdoc />
+    public Task<bool> WouldLocalizedNameChangeOrphanMergedFiles(Series series, string? proposedLocalizedName, CancellationToken ct = default)
+    {
+        return WouldOrphanMergedFiles(series, series.LocalizedName, proposedLocalizedName ?? string.Empty,
+            series.NormalizedName, series.NormalizedOriginalName, ct);
+    }
+
+    /// <summary>
+    /// Guards a K+ rename from orphaning merged files.
+    /// <example>
+    /// A folder literally named "Chained Soldier" is merged under Name "Mato Seihei no Slave" via
+    /// LocalizedName "Chained Soldier". OriginalName only anchors "Mato Seihei no Slave", so if K+ overwrites
+    /// LocalizedName the scanner stops matching the "Chained Soldier" folder and splits it into a new series.
+    /// </example>
+    /// Returns true when <paramref name="droppedName"/> still matches a folder on disk and is not covered by
+    /// the other two name fields - so the write must be skipped even under a force override.
+    /// </summary>
+    private async Task<bool> WouldOrphanMergedFiles(Series series, string droppedName, string proposedName,
+        string survivorA, string survivorB, CancellationToken ct)
+    {
+        var dropped = droppedName.ToNormalized();
+        if (string.IsNullOrEmpty(dropped)) return false;
+        if (dropped == proposedName.ToNormalized()) return false;       // not actually changing
+        if (dropped == survivorA || dropped == survivorB) return false; // still held by Name/OriginalName
+
+        var files = await _unitOfWork.SeriesRepository.GetFilesForSeriesAsync(series.Id, ct);
+        return files
+            .Select(f => Path.GetDirectoryName(f.FilePath))
+            .Where(d => !string.IsNullOrEmpty(d))
+            .SelectMany(d => d!.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
+            .Any(segment => segment.ToNormalized() == dropped || Parser.CleanTitle(segment).ToNormalized() == dropped);
     }
 
     private static (bool, MetadataFieldChangeDto?) UpdateSummary(Series series, MetadataSettingsDto settings, ExternalSeriesDetailDto externalMetadata)
@@ -1755,8 +2699,11 @@ public class ExternalMetadataService : IExternalMetadataService
         }
 
         var from = series.Metadata.Summary;
-        series.Metadata.Summary = StringHelper.RemoveSourceInDescription(StringHelper.SquashBreaklines(externalMetadata.Summary));
+
+        // Mangabaka uses Markdown for Summaries, convert to Html to align with opf/comicinfo
+        series.Metadata.Summary = ConvertMarkdownToHtml(externalMetadata.Summary);
         series.Metadata.AddKPlusOverride(MetadataSettingField.Summary);
+        series.Metadata.SummaryLocked = true;
 
         return (true, new MetadataFieldChangeDto(MetadataFieldChangeKind.Summary, from, series.Metadata.Summary));
     }
@@ -1805,19 +2752,35 @@ public class ExternalMetadataService : IExternalMetadataService
 
     private async Task DownloadAndSetPersonCovers(List<SeriesStaffDto> people)
     {
+
         foreach (var staff in people)
         {
+            if (string.IsNullOrEmpty(staff.ImageUrl)) continue;
+
             var aniListId = ExternalIdParser.GetAniListStaffId(staff.Url);
-            if (aniListId <= 0) continue;
-            var person = await _unitOfWork.PersonRepository.GetPersonByAniListId(aniListId);
-            if (person == null || string.IsNullOrEmpty(staff.ImageUrl) ||
-                !string.IsNullOrEmpty(person.CoverImage) || staff.ImageUrl.EndsWith("default.jpg")) continue;
+            var hardcoverId = ExternalIdParser.GetHardcoverStaffId(staff.Url);
+
+            if (aniListId > 0 && staff.ImageUrl.EndsWith("default.jpg")) continue;
+
+            Person? person = null;
+
+            if (aniListId > 0)
+            {
+                person = await _unitOfWork.PersonRepository.GetPersonByAniListId(aniListId);
+            }
+
+            if (person == null && !string.IsNullOrEmpty(hardcoverId))
+            {
+                person = await _unitOfWork.PersonRepository.GetPersonByHardcoverId(hardcoverId);
+            }
+
+            if (person == null|| !string.IsNullOrEmpty(person.CoverImage)) continue;
 
             try
             {
                 await _coverDbService.SetPersonCoverByUrl(person, staff.ImageUrl, false, true);
                 await _auditService.LogPersonAsync(KavitaPlusEventType.PersonCoverUpdated, person.Id,
-                    new AuditLogPersonCoverParamsDto { PersonName = person.Name, AniListId = aniListId, ImageUrl = staff.ImageUrl });
+                    new AuditLogPersonCoverParamsDto { PersonName = person.Name, AniListId = aniListId, HardcoverId = hardcoverId, ImageUrl = staff.ImageUrl });
             }
             catch (Exception ex)
             {
@@ -1826,25 +2789,32 @@ public class ExternalMetadataService : IExternalMetadataService
         }
     }
 
+
     private PublicationStatus DeterminePublicationStatus(Series series, List<Chapter> chapters, ExternalSeriesDetailDto externalMetadata)
     {
         try
         {
-            // Determine the expected total count based on local metadata
-            series.Metadata.TotalCount = Math.Max(
-                chapters.Max(chapter => chapter.TotalCount),
-                externalMetadata.Volumes > 0 ? externalMetadata.Volumes : externalMetadata.Chapters
-            );
-
-            // The actual number of count's defined across all chapter's metadata
-            series.Metadata.MaxCount = chapters.Max(chapter => chapter.Count);
-
-            var nonSpecialVolumes = series.Volumes
-                .Where(v => v.MaxNumber.IsNot(Parser.SpecialVolumeNumber))
+            var realVolumes = series.Volumes
+                .Where(v => v.MaxNumber.IsNot(Parser.SpecialVolumeNumber) && v.MaxNumber.IsNot(Parser.LooseLeafVolumeNumber))
                 .ToList();
 
-            var maxVolume = (int)(nonSpecialVolumes.Count != 0 ? nonSpecialVolumes.Max(v => v.MaxNumber) : 0);
+            var isVolumeBased = realVolumes.Count != 0;
+
+            var maxVolume = (int)(realVolumes.Count != 0 ? realVolumes.Max(v => v.MaxNumber) : Parser.DefaultChapterNumber);
             var maxChapter = (int)chapters.Max(c => c.MaxNumber);
+
+            // TODO: When the underlying source is a Manhua, there can be 0 chapters counted in the count. We need to handle this edge case
+            var externalExpectedCount = isVolumeBased ? externalMetadata.Volumes : externalMetadata.Chapters;
+
+            // TODO: If the series is not a comic AND has a Chapter 0 (not a special) AND !isVolumeBased, then we can take the total ChapterCount - 1 as the count, since we don't count 0-based chapters
+            // This is because some series like https://mangabaka.org/86687 count 0 in the total count
+
+            series.Metadata.TotalCount = Math.Max(
+                chapters.Max(chapter => chapter.TotalCount),
+                externalExpectedCount
+            );
+
+            series.Metadata.MaxCount = isVolumeBased ? maxVolume : maxChapter;
 
             if (series.Format is MangaFormat.Epub or MangaFormat.Pdf && chapters.Count == 1)
             {
@@ -1854,23 +2824,9 @@ public class ExternalMetadataService : IExternalMetadataService
             {
                 series.Metadata.MaxCount = series.Metadata.TotalCount;
             }
-            else if ((maxChapter == Parser.DefaultChapterNumber || maxChapter > series.Metadata.TotalCount) &&
-                     maxVolume <= series.Metadata.TotalCount && maxVolume != Parser.DefaultChapterNumber)
-            {
-                series.Metadata.MaxCount = maxVolume;
-            }
-            else if (maxVolume == series.Metadata.TotalCount)
-            {
-                series.Metadata.MaxCount = maxVolume;
-            }
-            else
-            {
-                series.Metadata.MaxCount = maxChapter;
-            }
 
             var status = PublicationStatus.OnGoing;
-
-            var hasExternalCounts = externalMetadata.Volumes > 0 || externalMetadata.Chapters > 0;
+            var hasExternalCounts = isVolumeBased ? externalMetadata.Volumes > 0 : externalMetadata.Chapters > 0;
 
             if (hasExternalCounts)
             {
@@ -2041,25 +2997,31 @@ public class ExternalMetadataService : IExternalMetadataService
     }
 
     private async Task<RecommendationDto> ProcessRecommendations(LibraryType libraryType, IEnumerable<MediaRecommendationDto> recs,
-        ExternalSeriesMetadata externalSeriesMetadata)
+        ExternalSeriesMetadata externalSeriesMetadata, RecommendationSource source, MetadataProvider provider,
+        MetadataSettingsDto settings, ISet<string> seen)
     {
         var recDto = new RecommendationDto()
         {
             ExternalSeries = new List<ExternalSeriesDto>(),
-            OwnedSeries = new List<SeriesDto>()
+            OwnedSeries = new List<RecommendedSeriesDto>()
         };
 
         // NOTE: This can result in a series being recommended that shares the same name but different format
         foreach (var rec in recs)
         {
+            // Skip recommendations already added from a higher-priority list (e.g. Personalized before Similar)
+            if (!seen.Add(GetRecommendationIdentity(rec))) continue;
+
+            // Raise the provider's base rating via our own tag/genre mappings; fails closed when indeterminate
+            var ageRating = RecommendationHelper.ComputeExternalAgeRating(rec.AgeRating, rec.Genres, rec.Tags, settings);
+
             // Find the series based on name and type and that the user has access too
             var seriesForRec = await _unitOfWork.SeriesRepository.GetSeriesDtoByNamesAndMetadataIdsAsync(rec.RecommendationNames,
-                libraryType, ScrobblingHelper.CreateUrl(ScrobblingService.AniListWeblinkWebsite, rec.AniListId),
-                ScrobblingHelper.CreateUrl(ScrobblingService.MalWeblinkWebsite, rec.MalId));
+                libraryType, rec);
 
             if (seriesForRec != null)
             {
-                recDto.OwnedSeries.Add(seriesForRec);
+                recDto.OwnedSeries.Add(new RecommendedSeriesDto() { Series = seriesForRec, Source = source });
                 externalSeriesMetadata.ExternalRecommendations.Add(new ExternalRecommendation()
                 {
                     SeriesId = seriesForRec.Id,
@@ -2069,7 +3031,10 @@ public class ExternalMetadataService : IExternalMetadataService
                     Url = rec.SiteUrl,
                     CoverUrl = rec.CoverUrl,
                     Summary = rec.Summary,
-                    Provider = rec.Provider
+                    MangaBakaId = (int?) rec.MangabakaId,
+                    MetadataProvider = provider,
+                    RecommendationSource = source,
+                    AgeRating = ageRating
                 });
                 continue;
             }
@@ -2083,7 +3048,12 @@ public class ExternalMetadataService : IExternalMetadataService
                 CoverUrl = rec.CoverUrl,
                 Summary = rec.Summary,
                 AniListId = rec.AniListId,
-                MalId = rec.MalId
+                MalId = rec.MalId,
+                MangaBakaId = (int?) rec.MangabakaId,
+                HardcoverId = rec.HardcoverId,
+                MetadataProvider = provider,
+                RecommendationSource = source,
+                AgeRating = ageRating
             });
             externalSeriesMetadata.ExternalRecommendations.Add(new ExternalRecommendation()
             {
@@ -2094,73 +3064,43 @@ public class ExternalMetadataService : IExternalMetadataService
                 Url = rec.SiteUrl,
                 CoverUrl = rec.CoverUrl,
                 Summary = rec.Summary,
-                Provider = rec.Provider
+                MangaBakaId = (int?) rec.MangabakaId,
+                HardCoverId = rec.HardcoverId,
+                MetadataProvider = provider,
+                RecommendationSource = source,
+                AgeRating = ageRating
             });
         }
 
-        recDto.OwnedSeries = recDto.OwnedSeries.DistinctBy(s => s.Id).OrderBy(r => r.Name).ToList();
+        recDto.OwnedSeries = recDto.OwnedSeries.DistinctBy(s => s.Series.Id).OrderBy(r => r.Series.Name).ToList();
         recDto.ExternalSeries = recDto.ExternalSeries.DistinctBy(s => s.Name.ToNormalized()).OrderBy(r => r.Name).ToList();
 
         return recDto;
     }
 
-
     /// <summary>
-    /// This is to get series information for the recommendation drawer on Kavita
+    /// Stable key for a recommendation so the same series is only added once across the Similar/Personalized lists,
+    /// preferring whichever id is most navigable before falling back to the normalized name.
     /// </summary>
-    /// <remarks>This uses a different API that series detail</remarks>
-    /// <param name="aniListId"></param>
-    /// <param name="malId"></param>
-    /// <param name="seriesId"></param>
-    /// <param name="ct"></param>
-    /// <returns></returns>
-    private async Task<ExternalSeriesDetailDto?> GetSeriesDetail(int? aniListId, long? malId, int? seriesId, CancellationToken ct = default)
+    private static string GetRecommendationIdentity(MediaRecommendationDto rec)
     {
-        // TODO: This is the primary point where we need to integrate ExternalIds since weblink parsing is already handled
-        // TODO: Ensure when we set/update weblinks via API, we reparse and update external ids (if they are empty only)
-        var payload = new ExternalMetadataIdsDto()
-        {
-            AniListId = aniListId,
-            MalId = malId,
-            SeriesName = string.Empty,
-            LocalizedSeriesName = string.Empty
-        };
+        if (rec.MangabakaId is > 0) return $"mb:{rec.MangabakaId}";
+        if (rec.AniListId is > 0) return $"al:{rec.AniListId}";
+        if (rec.MalId is > 0) return $"mal:{rec.MalId}";
 
-        if (seriesId is > 0)
-        {
-            var series = await _unitOfWork.SeriesRepository.GetSeriesByIdAsync(seriesId.Value,
-                SeriesIncludes.Metadata | SeriesIncludes.Library | SeriesIncludes.ExternalReviews, ct);
-            if (series != null)
-            {
-                if (payload.AniListId <= 0)
-                {
-                    payload.AniListId = ExternalIdParser.GetAniListId(series.Metadata.WebLinks);
-                }
-                if (payload.MalId <= 0)
-                {
-                    payload.MalId = ExternalIdParser.GetMalId(series.Metadata.WebLinks);
-                }
-                payload.SeriesName = series.Name;
-                payload.LocalizedSeriesName = series.LocalizedName;
-                payload.PlusMediaFormat = series.Library.Type.ConvertToPlusMediaFormat(series.Format);
-            }
+        var name = string.IsNullOrEmpty(rec.Name) ? rec.RecommendationNames.FirstOrDefault() : rec.Name;
+        return $"name:{(name ?? string.Empty).ToNormalized()}";
+    }
 
-        }
-        try
-        {
-            var ret =  await _kavitaPlusApiService.GetSeriesDetailByIdAsync(payload, ct);
+    private static string ConvertMarkdownToHtml(string? summary)
+    {
+        if (string.IsNullOrWhiteSpace(summary)) return string.Empty;
 
-            ret.Summary = StringHelper.RemoveSourceInDescription(StringHelper.SquashBreaklines(ret.Summary));
+        var ret = Markdown.ToHtml(StringHelper.RemoveSourceInDescription(StringHelper.SquashBreaklines(summary)) ?? string.Empty, MarkdownPipeline).Trim();
 
-            return ret;
+        // Check if ret is a single paragraph tag, if so, remove it.
 
-        }
-        catch (Exception e)
-        {
-            _logger.LogError(e, "An error happened during the request to Kavita+ API");
-        }
-
-        return null;
+        return ret;
     }
 
     private static bool HasForceOverride(MetadataSettingsDto settings, IHasKPlusMetadata kPlusMetadata,

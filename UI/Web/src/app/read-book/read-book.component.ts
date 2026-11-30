@@ -3,7 +3,7 @@ import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
 import {FormsModule} from '@angular/forms';
 import {catchError, forkJoin, of} from 'rxjs';
-import {ToastrService} from 'ngx-toastr';
+import {ToastrService} from '@openng/ngx-toastr';
 import {Series} from '../_models/series';
 import {SeriesMetadata} from '../_models/metadata/series-metadata';
 import {Shelf} from '../_models/shelf';

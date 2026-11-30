@@ -21,6 +21,8 @@ export class KavitaPlusEventTypePipe implements PipeTransform {
         return this.translocoService.translate('kavita-plus-event-type-pipe.series-match-fixed');
       case KavitaPlusEventType.SeriesDontMatchSet:
         return this.translocoService.translate('kavita-plus-event-type-pipe.series-dont-match-set');
+      case KavitaPlusEventType.SeriesMetadataProviderOverrideSet:
+        return this.translocoService.translate('kavita-plus-event-type-pipe.series-metadata-provider-override-set');
       case KavitaPlusEventType.MetadataFetched:
         return this.translocoService.translate('kavita-plus-event-type-pipe.metadata-fetched');
       case KavitaPlusEventType.MetadataUpdated:
@@ -31,6 +33,8 @@ export class KavitaPlusEventTypePipe implements PipeTransform {
         return this.translocoService.translate('kavita-plus-event-type-pipe.chapter-metadata-updated');
       case KavitaPlusEventType.ChapterCoverUpdated:
         return this.translocoService.translate('kavita-plus-event-type-pipe.chapter-cover-updated');
+      case KavitaPlusEventType.VolumeCoverUpdated:
+        return this.translocoService.translate('kavita-plus-event-type-pipe.volume-cover-updated');
       case KavitaPlusEventType.PersonCoverUpdated:
         return this.translocoService.translate('kavita-plus-event-type-pipe.person-cover-updated');
       case KavitaPlusEventType.PersonAliasAdded:

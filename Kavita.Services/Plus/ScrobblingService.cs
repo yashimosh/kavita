@@ -221,32 +221,12 @@ public class ScrobblingService : IScrobblingService
 
     private const SeriesIncludes ScrobbleSeriesIncludes = SeriesIncludes.Library | SeriesIncludes.ExternalMetadata | SeriesIncludes.Metadata;
 
-    // When adjusting these, also adjust in ManageScrobbleProvidersComponent in the UI
-    private static readonly IList<ScrobbleProvider> BookProviders = [
-        ScrobbleProvider.Hardcover
-    ];
-    private static readonly IList<ScrobbleProvider> LightNovelProviders =
-    [
-        ScrobbleProvider.AniList, ScrobbleProvider.Hardcover, ScrobbleProvider.MangaBaka, ScrobbleProvider.Mal
-    ];
-    private static readonly IList<ScrobbleProvider> ComicProviders = Array.Empty<ScrobbleProvider>();
-    private static readonly IList<ScrobbleProvider> MangaProviders = [
-        ScrobbleProvider.AniList, ScrobbleProvider.MangaBaka, ScrobbleProvider.Mal
-    ];
-
     private const string RateLimitHitErrorMessage = "Scrobbling rate limit hit";
     private const string UnknownSeriesErrorMessage = "Series cannot be matched for Scrobbling";
     private const string AccessTokenErrorMessage = "Access Token needs to be rotated to continue scrobbling";
     private const string InvalidKPlusLicenseErrorMessage = "Kavita+ subscription no longer active";
     private const string ReviewFailedErrorMessage = "Review was unable to be saved due to upstream requirements";
     private const string BadPayLoadErrorMessage = "Bad payload from Scrobble Provider";
-
-    /// <summary>
-    /// Everything but Kavita (internal)
-    /// </summary>
-    public static readonly List<ScrobbleProvider> AllScrobbleProviders =
-        Enum.GetValues<ScrobbleProvider>().Where(k => k != ScrobbleProvider.Kavita && k != ScrobbleProvider.Cbr).ToList();
-
 
     public ScrobblingService(IUnitOfWork unitOfWork, IEventHub eventHub, ILogger<ScrobblingService> logger,
         ILicenseService licenseService, ILocalizationService localizationService, IEmailService emailService,
@@ -405,16 +385,7 @@ public class ScrobblingService : IScrobblingService
 
     private static bool IsLibraryTypeSupported(ScrobbleProvider provider, LibraryType libraryType)
     {
-        return libraryType switch
-        {
-            LibraryType.Manga => MangaProviders.Contains(provider),
-            LibraryType.Comic => ComicProviders.Contains(provider),
-            LibraryType.Book => BookProviders.Contains(provider),
-            LibraryType.Image => false,
-            LibraryType.LightNovel => LightNovelProviders.Contains(provider),
-            LibraryType.ComicVine => ComicProviders.Contains(provider),
-            _ => throw new ArgumentOutOfRangeException(nameof(libraryType), libraryType, null)
-        };
+        return KavitaPlusConfiguration.ScrobbleProvidersForLibraryTypes.TryGetValue(libraryType, out var providers) && providers.Contains(provider);
     }
 
     private List<ScrobbleProvider> GetProvidersForScrobbleEvent(List<ScrobbleProvider>? scrobbleProviders,
@@ -449,7 +420,7 @@ public class ScrobblingService : IScrobblingService
             _ => throw new ArgumentOutOfRangeException(nameof(eventType), eventType, null)
         };
 
-        var providerCandidates = scrobbleProviders ?? AllScrobbleProviders;
+        var providerCandidates = scrobbleProviders ?? KavitaPlusConfiguration.AllInUseScrobbleProviders;
         List<ScrobbleProvider> providers = [];
 
         foreach (var provider in providerCandidates)
@@ -542,7 +513,7 @@ public class ScrobblingService : IScrobblingService
         var providers = GetProvidersForScrobbleEvent(scrobbleProviders, ScrobbleEventType.Review, ctx);
         if (providers.Count == 0)
         {
-            _logger.LogDebug("Ignoring scrobble review update on {SeriesId} - {ChapterId}, no providers matched", seriesId, chapterId);
+            _logger.LogTrace("Ignoring scrobble review update on {SeriesId} - {ChapterId}, no providers matched", seriesId, chapterId);
             return;
         }
 
@@ -588,7 +559,7 @@ public class ScrobblingService : IScrobblingService
         var providers = GetProvidersForScrobbleEvent(scrobbleProviders, ScrobbleEventType.ScoreUpdated, ctx);
         if (providers.Count == 0)
         {
-            _logger.LogDebug("Ignoring scrobble rating update on {SeriesId} - {ChapterId}, no providers matched", seriesId, chapterId);
+            _logger.LogTrace("Ignoring scrobble rating update on {SeriesId} - {ChapterId}, no providers matched", seriesId, chapterId);
             return;
         }
 
@@ -629,7 +600,7 @@ public class ScrobblingService : IScrobblingService
         var providers = GetProvidersForScrobbleEvent(null, ScrobbleEventType.ChapterRead, ctx);
         if (providers.Count == 0)
         {
-            _logger.LogDebug("Ignoring scrobble reading update on {SeriesId} - {ChapterId}, no providers matched", seriesId, chapterId);
+            _logger.LogTrace("Ignoring scrobble reading update on {SeriesId} - {ChapterId}, no providers matched", seriesId, chapterId);
             return;
         }
 
@@ -725,7 +696,7 @@ public class ScrobblingService : IScrobblingService
         var providers = GetProvidersForScrobbleEvent(scrobbleProviders, ScrobbleEventType.ChapterRead, ctx);
         if (providers.Count == 0)
         {
-            _logger.LogDebug("Ignoring scrobble reading update on {SeriesId} - chapters {ChapterIds}, no providers matched", series.Id, string.Join(", ", chapters.Select(c => c.Id)));
+            _logger.LogTrace("Ignoring scrobble reading update on {SeriesId} - chapters {ChapterIds}, no providers matched", series.Id, string.Join(", ", chapters.Select(c => c.Id)));
             return;
         }
 
@@ -734,6 +705,8 @@ public class ScrobblingService : IScrobblingService
 
         foreach (var provider in providers)
         {
+            if (await CheckIfCannotScrobble(provider, ScrobbleEventType.ChapterRead, user.Id, ctx.Series.Id, ctx.Series)) continue;
+
             var scrobbleProviderService = _serviceProvider.GetRequiredKeyedService<IScrobbleProviderService>(provider);
 
             // Explicit check to reduce DB calls and work done
@@ -759,6 +732,7 @@ public class ScrobblingService : IScrobblingService
 
     #endregion
 
+    #region Want To Read
     public Task ScrobbleWantToReadUpdate(int userId, int seriesId, bool onWantToRead, CancellationToken ct = default)
     {
         return ScrobbleWantToReadUpdate(null, userId, seriesId, onWantToRead, false, ct);
@@ -787,7 +761,7 @@ public class ScrobblingService : IScrobblingService
         var providers = GetProvidersForScrobbleEvent(scrobbleProviders, eventType, ctx);
         if (providers.Count == 0)
         {
-            _logger.LogDebug("Ignoring scrobble want to read update on {SeriesId} (onWantToRead: {OnWantToRead}), no providers matched", seriesId, onWantToRead);
+            _logger.LogTrace("Ignoring scrobble want to read update on {SeriesId} (onWantToRead: {OnWantToRead}), no providers matched", seriesId, onWantToRead);
             return;
         }
 
@@ -830,6 +804,8 @@ public class ScrobblingService : IScrobblingService
 
     #endregion
 
+    #endregion
+
     /// <summary>
     /// Returns false if the series cannot be scrobbled for the given provider. I.e. not matched for that provider
     /// series on hold, or the library is not eligible
@@ -846,24 +822,24 @@ public class ScrobblingService : IScrobblingService
         if (series.DontMatch)
         {
             _logger.LogInformation("Series {SeriesName} is marked don't match. Not scrobbling", series.Name);
-            await _auditService.LogScrobbleAsync(KavitaPlusEventType.ScrobbleEventSkipped, seriesId,
-                new AuditLogScrobbleParamsDto() {Provider = provider, ScrobbleEventType = eventType}, AuditStatus.Info, "series-dont-match", userId);
+            await _auditService.LogTemperedAsync(al => al.SeriesId == seriesId && al.UserId == userId, KavitaPlusAuditCategory.Scrobble,
+                KavitaPlusEventType.ScrobbleEventSkipped, AuditStatus.Info, AuditSubjectType.Series, seriesId: seriesId, payload: new AuditLogScrobbleParamsDto() {Provider = provider, ScrobbleEventType = eventType}, error: "series-dont-match", userId: userId);
             return true;
         }
 
         if (await _unitOfWork.UserRepository.HasHoldOnSeries(userId, seriesId))
         {
             _logger.LogInformation("Series {SeriesName} is on AppUserId {AppUserId}'s hold list. Not scrobbling", series.Name, userId);
-            await _auditService.LogScrobbleAsync(KavitaPlusEventType.ScrobbleEventSkipped, seriesId,
-                new AuditLogScrobbleParamsDto() {Provider = provider, ScrobbleEventType = eventType}, AuditStatus.Info, "scrobble-hold-active", userId);
+            await _auditService.LogTemperedAsync(al => al.SeriesId == seriesId && al.UserId == userId, KavitaPlusAuditCategory.Scrobble,
+                KavitaPlusEventType.ScrobbleEventSkipped, AuditStatus.Info, AuditSubjectType.Series, seriesId: seriesId, payload: new AuditLogScrobbleParamsDto() {Provider = provider, ScrobbleEventType = eventType}, error: "scrobble-hold-active", userId: userId);
             return true;
         }
 
         var library = series.Library ?? await _unitOfWork.LibraryRepository.GetLibraryForIdAsync(series.LibraryId);
         if (library is not {AllowScrobbling: true} || !ExternalMetadataService.IsPlusEligible(library.Type))
         {
-            await _auditService.LogScrobbleAsync(KavitaPlusEventType.ScrobbleEventSkipped, seriesId,
-                new AuditLogScrobbleParamsDto() {Provider = provider, ScrobbleEventType = eventType}, AuditStatus.Info, "library-scrobbling-disabled", userId);
+            await _auditService.LogTemperedAsync(al => al.SeriesId == seriesId && al.UserId == userId, KavitaPlusAuditCategory.Scrobble,
+                KavitaPlusEventType.ScrobbleEventSkipped, AuditStatus.Info, AuditSubjectType.Series, seriesId: seriesId, payload: new AuditLogScrobbleParamsDto() {Provider = provider, ScrobbleEventType = eventType}, error: "library-scrobbling-disabled", userId: userId);
             return true;
         }
 
@@ -893,28 +869,27 @@ public class ScrobblingService : IScrobblingService
     /// </summary>
     private async Task<ScrobbleSyncContext> PrepareScrobbleContext(CancellationToken ct)
     {
-        var erroredSeries = (await _unitOfWork.ScrobbleRepository.GetScrobbleErrors(ct))
-            .Where(e => e.Comment is "Unknown Series" or UnknownSeriesErrorMessage or AccessTokenErrorMessage)
-            .Select(e => e.SeriesId)
+        var errorKeys = (await _unitOfWork.ScrobbleRepository.GetScrobbleErrors(ct))
+            .Select(e => (e.SeriesId, e.ChapterId))
             .ToList();
 
         var readEvents = (await _unitOfWork.ScrobbleRepository.GetByEvent(ScrobbleEventType.ChapterRead, ct: ct))
-            .Where(e => !erroredSeries.Contains(e.SeriesId))
+            .Where(e => !errorKeys.Contains((e.SeriesId, e.ChapterId)))
             .ToList();
         var addToWantToRead = (await _unitOfWork.ScrobbleRepository.GetByEvent(ScrobbleEventType.AddWantToRead, ct: ct))
-            .Where(e => !erroredSeries.Contains(e.SeriesId))
+            .Where(e => !errorKeys.Contains((e.SeriesId, e.ChapterId)))
             .ToList();
         var removeWantToRead = (await _unitOfWork.ScrobbleRepository.GetByEvent(ScrobbleEventType.RemoveWantToRead, ct: ct))
-            .Where(e => !erroredSeries.Contains(e.SeriesId))
+            .Where(e => !errorKeys.Contains((e.SeriesId, e.ChapterId)))
             .ToList();
         var ratingEvents = (await _unitOfWork.ScrobbleRepository.GetByEvent(ScrobbleEventType.ScoreUpdated, ct: ct))
-            .Where(e => !erroredSeries.Contains(e.SeriesId))
+            .Where(e => !errorKeys.Contains((e.SeriesId, e.ChapterId)))
             .ToList();
         var reviewEvents = (await _unitOfWork.ScrobbleRepository.GetByEvent(ScrobbleEventType.Review, ct: ct))
-            .Where(e => !erroredSeries.Contains(e.SeriesId))
+            .Where(e => !errorKeys.Contains((e.SeriesId, e.ChapterId)))
             .ToList();
         var readStatusEvents = (await _unitOfWork.ScrobbleRepository.GetByEvent(ScrobbleEventType.ReadStatusUpdate, ct: ct))
-            .Where(e => !erroredSeries.Contains(e.SeriesId))
+            .Where(e => !errorKeys.Contains((e.SeriesId, e.ChapterId)))
             .ToList();
 
         return new ScrobbleSyncContext
@@ -926,7 +901,7 @@ public class ScrobblingService : IScrobblingService
             ReviewEvents = reviewEvents,
             ReadStatusEvents = readStatusEvents,
             Decisions = CalculateNetWantToReadDecisions(addToWantToRead, removeWantToRead),
-            RateProfiles = AllScrobbleProviders.ToDictionary(
+            RateProfiles = KavitaPlusConfiguration.AllInUseScrobbleProviders.ToDictionary(
                 p => p,
                 p => _serviceProvider.GetRequiredKeyedService<IScrobbleProviderService>(p).RateProfile),
             License = (await _unitOfWork.SettingsRepository.GetSettingAsync(ServerSettingKey.LicenseKey, ct)).Value,
@@ -986,7 +961,11 @@ public class ScrobblingService : IScrobblingService
     public async Task ProcessUpdatesSinceLastSync(CancellationToken ct = default)
     {
         var ctx = await PrepareScrobbleContext(ct);
-        if (ctx.TotalCount == 0) return;
+        if (ctx.TotalCount == 0)
+        {
+            _logger.LogDebug("No scrobble events to process");
+            return;
+        }
 
         // Get all the applicable users to scrobble and set their rate limits
         await PrepareUsersToScrobble(ctx, ct);
@@ -1023,7 +1002,7 @@ public class ScrobblingService : IScrobblingService
 
 
         await SaveToDb(ctx.ProgressCounter, true);
-        _logger.LogInformation("Scrobbling Events is complete");
+        _logger.LogInformation("Scrobbling Events is complete"); // TODO: Give a summary
 
         await CleanupOldOrBuggedEvents();
     }
@@ -1247,19 +1226,6 @@ public class ScrobblingService : IScrobblingService
 
     private async Task ProcessReadEvents(ScrobbleSyncContext ctx, CancellationToken ct)
     {
-        // Recalculate the highest volume/chapter for non chapter events
-        foreach (var readEvt in ctx.ReadEvents.Where(e => e.ChapterId is null))
-        {
-            // Note: this causes skewing in the scrobble history because it makes it look like there are duplicate events
-            readEvt.VolumeNumber =
-                (int) await _unitOfWork.AppUserProgressRepository.GetHighestFullyReadVolumeForSeries(readEvt.SeriesId,
-                    readEvt.AppUser.Id, ct);
-            readEvt.ChapterNumber =
-                await _unitOfWork.AppUserProgressRepository.GetHighestFullyReadChapterForSeries(readEvt.SeriesId,
-                    readEvt.AppUser.Id, ct);
-            _unitOfWork.ScrobbleRepository.Update(readEvt);
-        }
-
         await ProcessEvents(ctx.ReadEvents, ctx, async evt => new ScrobbleV3Dto
         {
             Provider = evt.ScrobbleProvider,
@@ -1293,25 +1259,38 @@ public class ScrobblingService : IScrobblingService
     /// <remarks>If the token is not, adds a scrobble error</remarks>
     private async Task<bool> ValidateUserToken(AppUser user, ScrobbleEvent evt)
     {
-        var providerService = _serviceProvider.GetRequiredKeyedService<IScrobbleProviderService>(evt.ScrobbleProvider);
-        var userProvider = user.ScrobbleProviders[evt.ScrobbleProvider];
-
-        if (providerService.IsTokenValid(userProvider.AuthenticationToken))
+        try
         {
-            return true;
+            var providerService =
+                _serviceProvider.GetRequiredKeyedService<IScrobbleProviderService>(evt.ScrobbleProvider);
+            var userProvider = user.ScrobbleProviders[evt.ScrobbleProvider];
+
+            if (providerService.IsTokenValid(userProvider.AuthenticationToken))
+            {
+                return true;
+            }
+
+            var scrobbleError = new ScrobbleError
+            {
+                Comment =
+                    $"{evt.ScrobbleProvider} token has expired and needs rotating. Scrobbling wont work until then",
+                Details = $"User: {evt.AppUser.UserName}, Expired: {userProvider.ValidUntilUtc}",
+                LibraryId = evt.LibraryId,
+                SeriesId = evt.SeriesId,
+                ChapterId = evt.ChapterId,
+            };
+            _unitOfWork.ScrobbleRepository.Attach(scrobbleError);
+            await _unitOfWork.CommitAsync();
+
+            await LogScrobbleEvent(evt, KavitaPlusEventType.ScrobbleEventFailed, AuditStatus.Failure, "token-expired", scrobbleError);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "A non-valid scrobble provider ({Provider}) was found, deleting event", evt.ScrobbleProvider);
+            _unitOfWork.ScrobbleRepository.Remove(evt);
+            await _unitOfWork.CommitAsync();
         }
 
-        _unitOfWork.ScrobbleRepository.Attach(new ScrobbleError
-        {
-            Comment = $"{evt.ScrobbleProvider} token has expired and needs rotating. Scrobbling wont work until then",
-            Details = $"User: {evt.AppUser.UserName}, Expired: {userProvider.ValidUntilUtc}",
-            LibraryId = evt.LibraryId,
-            SeriesId = evt.SeriesId
-        });
-        await _unitOfWork.CommitAsync();
-
-        await _auditService.LogScrobbleAsync(KavitaPlusEventType.ScrobbleEventFailed, evt.SeriesId,
-            ToAuditParams(evt), AuditStatus.Failure, "token-expired", evt.AppUserId);
         return false;
     }
 
@@ -1329,20 +1308,22 @@ public class ScrobblingService : IScrobblingService
         _logger.LogInformation("Series {SeriesName} ({SeriesId}) can't be matched and thus cannot scrobble this event",
             evt.Series.Name, evt.SeriesId);
 
-        _unitOfWork.ScrobbleRepository.Attach(new ScrobbleError
+        var scrobbleError = new ScrobbleError
         {
             Comment = UnknownSeriesErrorMessage,
             Details = $"User: {evt.AppUser.UserName} Series: {evt.Series.Name}",
             LibraryId = evt.LibraryId,
-            SeriesId = evt.SeriesId
-        });
+            SeriesId = evt.SeriesId,
+            ChapterId = evt.ChapterId,
+        };
+        _unitOfWork.ScrobbleRepository.Attach(scrobbleError);
 
         evt.SetErrorMessage(UnknownSeriesErrorMessage);
         evt.ProcessDateUtc = DateTime.UtcNow;
         _unitOfWork.ScrobbleRepository.Update(evt);
         await _unitOfWork.CommitAsync();
-        await _auditService.LogScrobbleAsync(KavitaPlusEventType.ScrobbleEventFailed, evt.SeriesId,
-            ToAuditParams(evt), AuditStatus.Failure, "unknown-series", evt.AppUserId);
+
+        await LogScrobbleEvent(evt, KavitaPlusEventType.ScrobbleEventFailed, AuditStatus.Failure, "unknown-series", scrobbleError);
         return false;
     }
 
@@ -1405,12 +1386,21 @@ public class ScrobblingService : IScrobblingService
 
         foreach (var evt in eventList.Where(e => !CanProcessScrobbleEvent(e)))
         {
-            await _auditService.LogScrobbleAsync(KavitaPlusEventType.ScrobbleEventSkipped, evt.SeriesId,
-                ToAuditParams(evt), AuditStatus.Info, userId: evt.AppUserId, ct: ct);
+            if (evt.ChapterId is null)
+            {
+                await _auditService.LogTemperedAsync(al => al.SeriesId == evt.SeriesId, KavitaPlusAuditCategory.Scrobble,
+                    KavitaPlusEventType.ScrobbleEventSkipped, AuditStatus.Info, AuditSubjectType.Series, evt.SeriesId, payload: ToAuditParams(evt), userId: evt.AppUserId, ct: ct);
+            }
+            else
+            {
+                await _auditService.LogTemperedAsync(al => al.SeriesId == evt.SeriesId && al.SubjectId == evt.ChapterId, KavitaPlusAuditCategory.Scrobble,
+                    KavitaPlusEventType.ScrobbleEventSkipped, AuditStatus.Info, AuditSubjectType.Chapter, evt.SeriesId, subjectId: evt.ChapterId , payload: ToAuditParams(evt), userId: evt.AppUserId, ct: ct);
+            }
         }
 
         foreach (var evt in eventList.Where(CanProcessScrobbleEvent))
         {
+            // TODO: Why would ctx.Users ever be more than 1?
             var user = ctx.Users.FirstOrDefault(u => u.Id == evt.AppUserId);
             if (user is null)
             {
@@ -1429,9 +1419,8 @@ public class ScrobblingService : IScrobblingService
             if (!gate.HasRateLeft())
             {
                 _logger.LogDebug("Skipped processing Scrobble event due to premature rate exceeded, provider: {Provider}", evt.ScrobbleProvider);
-                await _auditService.LogScrobbleAsync(KavitaPlusEventType.ScrobbleEventSkipped, evt.SeriesId,
-                    ToAuditParams(evt), AuditStatus.Failure, "rate-limit-hit", userId: evt.AppUserId, ct: ct);
 
+                await LogScrobbleEvent(evt, KavitaPlusEventType.ScrobbleEventSkipped, AuditStatus.Failure, "rate-limit-hit", ct: ct);
                 continue;
             }
 
@@ -1466,28 +1455,11 @@ public class ScrobblingService : IScrobblingService
             }
             catch (KavitaException ex)
             {
-                if (ex.Message.Contains("Access token is invalid"))
-                {
-                    _logger.LogCritical(ex, "Access Token for AppUserId: {AppUserId} needs to be regenerated/renewed to continue scrobbling", evt.AppUser.Id);
-                    evt.SetErrorMessage(AccessTokenErrorMessage);
-                    _unitOfWork.ScrobbleRepository.Update(evt);
-
-                    // Ensure series with this error do not get re-processed next sync
-                    _unitOfWork.ScrobbleRepository.Attach(new ScrobbleError
-                    {
-                        Comment = AccessTokenErrorMessage,
-                        Details = $"{evt.AppUser.UserName} has an invalid access token (K+ Error)",
-                        LibraryId = evt.LibraryId,
-                        SeriesId = evt.SeriesId,
-                    });
-                }
-
                 if (ex.Message.Contains(RateLimitHitErrorMessage))
                 {
                     // Ensure we skip all remaining events for this scope this cycle
                     gate.RecordResult(0);
                 }
-
             }
             catch (Exception ex)
             {
@@ -1532,13 +1504,18 @@ public class ScrobblingService : IScrobblingService
         series.IsBlacklisted = true;
         _unitOfWork.SeriesRepository.Update(series);
 
-        _unitOfWork.ScrobbleRepository.Attach(new ScrobbleError
+        var scrobbleError = new ScrobbleError
         {
             Comment = UnknownSeriesErrorMessage,
             Details = data.SeriesName,
             LibraryId = evt.LibraryId,
-            SeriesId = evt.SeriesId
-        });
+            SeriesId = evt.SeriesId,
+            ChapterId = evt.ChapterId,
+        };
+        _unitOfWork.ScrobbleRepository.Attach(scrobbleError);
+        await _unitOfWork.CommitAsync();
+
+        await LogScrobbleEvent(evt, KavitaPlusEventType.ScrobbleEventFailed, AuditStatus.Failure, "unknown-series", scrobbleError);
     }
 
     /// <summary>
@@ -1561,22 +1538,23 @@ public class ScrobblingService : IScrobblingService
 
             if (response.Successful || response.ErrorMessage == null)
             {
-                await _auditService.LogScrobbleAsync(KavitaPlusEventType.ScrobbleEventSent, evt.SeriesId,
-                    new AuditLogScrobbleParamsDto
-                    {
-                        Provider = data.Provider,
-                        ScrobbleEventType = data.ScrobbleEventType,
-                        ChapterNumber = data.ChapterNumber,
-                        VolumeNumber = data.VolumeNumber,
-                        PercentRead = data.PercentRead,
-                        TotalReadCountForSeries = data.TotalReadCountForSeries,
-                        Rating = data.Rating,
-                        ReviewBody = data.ReviewBody,
-                        ReadStatus = data.ReadStatus ?? ScrobbleReadStatus.Ignore,
-                        TransitionRuleKind = evt.TransitionRuleKind,
-                        LibraryType = evt.Series?.Library?.Type ?? LibraryType.Manga
-                    },
-                    AuditStatus.Success, userId: evt.AppUserId);
+                var scrobbleParams = new AuditLogScrobbleParamsDto
+                {
+                    Provider = data.Provider,
+                    ScrobbleEventType = data.ScrobbleEventType,
+                    ChapterNumber = data.ChapterNumber,
+                    VolumeNumber = data.VolumeNumber,
+                    PercentRead = data.PercentRead,
+                    TotalReadCountForSeries = data.TotalReadCountForSeries,
+                    Rating = data.Rating,
+                    ReviewBody = data.ReviewBody,
+                    ReadStatus = data.ReadStatus ?? ScrobbleReadStatus.Ignore,
+                    TransitionRuleKind = evt.TransitionRuleKind,
+                    LibraryType = evt.Series?.Library?.Type ?? LibraryType.Manga
+                };
+
+                await LogScrobbleEvent(evt, KavitaPlusEventType.ScrobbleEventSent, AuditStatus.Success);
+
                 return response.RateLeft;
             }
 
@@ -1601,38 +1579,51 @@ public class ScrobblingService : IScrobblingService
             {
                 evt.SetErrorMessage(AccessTokenErrorMessage);
 
-                await _auditService.LogScrobbleAsync(KavitaPlusEventType.ScrobbleEventFailed, evt.SeriesId,
-                    ToAuditParams(evt), AuditStatus.Failure, "invalid-token", userId: evt.AppUserId);
+                var scrobbleError = new ScrobbleError
+                {
+                    Comment = AccessTokenErrorMessage,
+                    Details = $"{evt.AppUser.UserName} has an invalid access token (K+ Error)",
+                    LibraryId = evt.LibraryId,
+                    SeriesId = evt.SeriesId,
+                    ChapterId = evt.ChapterId,
+                };
+                _unitOfWork.ScrobbleRepository.Attach(scrobbleError);
+                await _unitOfWork.CommitAsync();
+
+                await LogScrobbleEvent(evt, KavitaPlusEventType.ScrobbleEventFailed, AuditStatus.Failure, "invalid-token", scrobbleError);
 
                 throw new KavitaException("Access token is invalid");
             }
 
-            if (response.ErrorMessage.Contains("Unknown Series"))
+            if (response.ErrorMessage.IsUnknownSeriesError())
             {
                 // Log the Series name and Id in ScrobbleErrors
                 _logger.LogInformation("Kavita+ was unable to match the series: {SeriesName}", evt.Series.Name);
 
                 await MarkSeriesAsUnknown(data, evt);
                 evt.SetErrorMessage(UnknownSeriesErrorMessage);
-
-                await _auditService.LogScrobbleAsync(KavitaPlusEventType.ScrobbleEventFailed, evt.SeriesId,
-                    ToAuditParams(evt), AuditStatus.Failure, "unknown-series", userId: evt.AppUserId);
-
-            } else if (response.ErrorMessage.StartsWith("Review"))
+            }
+            else
             {
-                // Log the Series name and Id in ScrobbleErrors
-                _logger.LogInformation("Kavita+ was unable to save the review");
+                var errorMessage = response.ErrorMessage.StartsWith("Review") ? ReviewFailedErrorMessage : response.ErrorMessage;
+
+                ScrobbleError? scrobbleError = null;
                 if (!await _unitOfWork.ScrobbleRepository.HasErrorForSeries(evt.SeriesId))
                 {
-                    _unitOfWork.ScrobbleRepository.Attach(new ScrobbleError()
+                    scrobbleError = new ScrobbleError
                     {
-                        Comment = response.ErrorMessage,
+                        Comment = errorMessage,
                         Details = data.SeriesName,
                         LibraryId = evt.LibraryId,
-                        SeriesId = evt.SeriesId
-                    });
+                        SeriesId = evt.SeriesId,
+                        ChapterId = evt.ChapterId,
+                    };
+                    _unitOfWork.ScrobbleRepository.Attach(scrobbleError);
                 }
-                evt.SetErrorMessage(ReviewFailedErrorMessage);
+
+                evt.SetErrorMessage(errorMessage);
+
+                await LogScrobbleEvent(evt, KavitaPlusEventType.ScrobbleEventFailed, AuditStatus.Failure, errorMessage, scrobbleError);
             }
 
             throw new KavitaException(response.ErrorMessage);
@@ -1657,16 +1648,6 @@ public class ScrobblingService : IScrobblingService
             _logger.LogError(ex, "Scrobbling to Kavita+ API failed due to error: {ErrorMessage}", ex.Message);
             if (ex.StatusCode == 500 || ex.Message.Contains("Call failed with status code 500 (Internal Server Error)"))
             {
-                if (!await _unitOfWork.ScrobbleRepository.HasErrorForSeries(evt.SeriesId))
-                {
-                    _unitOfWork.ScrobbleRepository.Attach(new ScrobbleError()
-                    {
-                        Comment = UnknownSeriesErrorMessage,
-                        Details = data.SeriesName,
-                        LibraryId = evt.LibraryId,
-                        SeriesId = evt.SeriesId
-                    });
-                }
                 evt.SetErrorMessage(BadPayLoadErrorMessage);
                 throw new KavitaException(BadPayLoadErrorMessage);
             }
@@ -1678,6 +1659,7 @@ public class ScrobblingService : IScrobblingService
 
     #region BackFill
 
+    [DisableConcurrentExecution(60 * 60 * 60)]
     public async Task CreateEventsFromExistingHistory(List<ScrobbleProvider> scrobbleProviders, int userId, CancellationToken ct = default)
     {
         foreach (var scrobbleProvider in scrobbleProviders)
@@ -1686,6 +1668,7 @@ public class ScrobblingService : IScrobblingService
         }
     }
 
+    [DisableConcurrentExecution(60 * 60 * 60)]
     public async Task CreateEventsFromExistingHistory(ScrobbleProvider scrobbleProvider, int userId = 0,
         CancellationToken ct = default)
     {
@@ -1788,6 +1771,7 @@ public class ScrobblingService : IScrobblingService
         }
     }
 
+    [DisableConcurrentExecution(60 * 60 * 60)]
     public async Task CreateEventsFromExistingHistoryForSeries(int seriesId, CancellationToken ct = default)
     {
         if (!await _licenseService.HasActiveLicense(ct: ct)) return;
@@ -1910,17 +1894,26 @@ public class ScrobblingService : IScrobblingService
                 }, userId: userId, ct: ct);
         }
 
-        var tokenExpiry = await GetTokenExpiry(provider, userId, scrobbleProviderSettings.AuthenticationToken, ct);
-        if (tokenExpiry.HasValue)
+        // Hardcover is not JWT and has no introspection. However, the validity is in callback
+        if (provider is not ScrobbleProvider.Hardcover)
         {
-            scrobbleProviderSettings.ValidUntilUtc = tokenExpiry.Value;
+            var tokenExpiry = await GetTokenExpiry(provider, userId, scrobbleProviderSettings.AuthenticationToken, ct);
+            if (tokenExpiry.HasValue)
+            {
+                scrobbleProviderSettings.ValidUntilUtc = tokenExpiry.Value;
+            }
+            else
+            {
+                _logger.LogWarning("Failed to get token expiry for {UserId} for {Provider} assuming invalid", userId, provider);
+                scrobbleProviderSettings.ValidUntilUtc = DateTime.MinValue;
+            }
         }
-        else
+        else if (scrobbleProviderSettings.AuthenticationToken.StartsWith("hc_pat"))
         {
-            _logger.LogWarning("Failed to get token expiry for {UserId} for {Provider} assuming invalid", userId, provider);
-            scrobbleProviderSettings.ValidUntilUtc = DateTime.MinValue;
+            // This may be wrong, as the user may pick an expiry date. But we cannot check this
+            scrobbleProviderSettings.ValidUntilUtc = DateTime.MaxValue;
+            scrobbleProviderSettings.RefreshToken = string.Empty;
         }
-
 
         _unitOfWork.UserRepository.Update(user);
         await _unitOfWork.CommitAsync(ct);
@@ -1942,7 +1935,7 @@ public class ScrobblingService : IScrobblingService
     {
         var upstream = provider.ToOAuthUpstream();
         // All upstreams but MangaBaka use JWT tokens
-        if (upstream is not OAuthUpstream.MangaBaka)
+        if (upstream is not (OAuthUpstream.MangaBaka or OAuthUpstream.Hardcover))
         {
             try
             {
@@ -2061,16 +2054,8 @@ public class ScrobblingService : IScrobblingService
     private static bool CanProcessScrobbleEvent(ScrobbleEvent readEvent)
     {
         var userProviders = GetUserProviders(readEvent.AppUser);
-        switch (readEvent.Series.Library.Type)
-        {
-            case LibraryType.Manga when MangaProviders.Intersect(userProviders).Any():
-            case LibraryType.Comic when ComicProviders.Intersect(userProviders).Any():
-            case LibraryType.Book when BookProviders.Intersect(userProviders).Any():
-            case LibraryType.LightNovel when LightNovelProviders.Intersect(userProviders).Any():
-                return true;
-            default:
-                return false;
-        }
+        return KavitaPlusConfiguration.ScrobbleProvidersForLibraryTypes.TryGetValue(readEvent.Series.Library.Type, out var set)
+            && set.Intersect(userProviders).Any();
     }
 
     private static List<ScrobbleProvider> GetUserProviders(AppUser appUser)
@@ -2105,6 +2090,28 @@ public class ScrobblingService : IScrobblingService
                 _logger.LogWarning("User {UserName} has no remaining rate limit for {Provider}", user.UserName, kv.Key);
             }
         }
+    }
+
+    /// <summary>
+    /// Logs a scrobble event scoped to the chapter if an id is present. Always use this method when logging Event audit logs
+    /// </summary>
+    /// <param name="evt"></param>
+    /// <param name="eventType"></param>
+    /// <param name="status"></param>
+    /// <param name="error"></param>
+    /// <param name="scrobbleError"></param>
+    /// <param name="ct"></param>
+    private async Task LogScrobbleEvent(ScrobbleEvent evt, KavitaPlusEventType eventType, AuditStatus status, string? error = null, ScrobbleError? scrobbleError = null, CancellationToken ct = default)
+    {
+        if (evt.ChapterId is null)
+        {
+            await _auditService.LogScrobbleAsync(eventType, evt.SeriesId,
+                ToAuditParams(evt), status, error, userId: evt.AppUserId, scrobbleError, ct: ct);
+            return;
+        }
+
+        await _auditService.LogChapterScrobbleAsync(eventType, evt.SeriesId, evt.ChapterId.Value,
+            ToAuditParams(evt), status, error, userId: evt.AppUserId, scrobbleError, ct: ct);
     }
 
 }
