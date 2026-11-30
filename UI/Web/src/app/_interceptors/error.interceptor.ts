@@ -9,6 +9,12 @@ import {translate, TranslocoService} from "@jsverse/transloco";
 import {AUTH_URL_KEY} from "../_guards/auth.guard";
 import {APP_BASE_HREF} from "@angular/common";
 
+let pageUnloading = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => pageUnloading = true);
+  window.addEventListener('pageshow', () => pageUnloading = false);
+}
+
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const router = inject(Router);
   const toastr = inject(ToastrService);
@@ -19,6 +25,12 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   return next(req).pipe(
     catchError(error => {
       if (error === undefined || error === null) {
+        return throwError(() => error);
+      }
+
+      // Requests the browser cancels while leaving the page come back as status 0.
+      // They are not real failures, so do not log or toast them.
+      if (error.status === 0 && pageUnloading) {
         return throwError(() => error);
       }
 
