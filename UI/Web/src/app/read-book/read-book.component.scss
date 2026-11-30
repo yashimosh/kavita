@@ -1,0 +1,63 @@
+:host { display: block; }
+.book {
+  max-width: 72rem; margin: 0 auto; padding: 1.5rem 1rem 2rem;
+  display: grid; grid-template-columns: 6.5rem 1fr; gap: 1rem 1.25rem;
+  @media (min-width: 768px) { grid-template-columns: 13.75rem 1fr; gap: 2.5rem; padding: 2rem; }
+}
+.cover { position: relative; width: 100%; aspect-ratio: 2/3; border-radius: var(--r2); overflow: hidden; background: var(--read-chip);
+  img { position: relative; width: 100%; height: 100%; object-fit: cover; display: block; } }
+.cover-name { position: absolute; inset: 0; padding: 0.75rem; display: flex; align-items: flex-end; font-family: var(--read-display); font-size: 0.9375rem; line-height: 1.2; color: var(--read-sub); }
+.main { min-width: 0; }
+@media (max-width: 767px) {
+  .main { display: contents; }
+  h1, .by, .facts { grid-column: 2; }
+  .cover-col { grid-row: 1 / span 3; }
+  .bk-progress, .actions, .text, .link, .toc, .manage { grid-column: 1 / -1; }
+}
+h1 { font-family: var(--read-display); font-weight: 400; letter-spacing: -0.02em; line-height: 1.12; margin: 0; font-size: 1.375rem;
+  @media (min-width: 768px) { font-size: 2.25rem; } }
+.by { margin: 0.5rem 0 0; color: var(--read-sub); font-size: 0.9375rem; }
+.facts { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0.75rem 0 0; }
+
+.bk-progress { max-width: 30rem; margin-top: 1.375rem; }
+.bk-progress-row { display: flex; justify-content: space-between; margin-bottom: 0.5rem; }
+.track { height: 4px; background: var(--read-chip); position: relative; i { position: absolute; inset: 0 auto 0 0; background: var(--read-red); } }
+
+.actions { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; margin-top: 1.25rem;
+  .btn { height: 2.75rem; display: inline-flex; align-items: center; padding: 0 1.125rem; }
+  @media (max-width: 767px) { .act-main { flex: 1 1 100%; justify-content: center; } }
+}
+.dl :host ::ng-deep .btn, .dl ::ng-deep button { height: 2.75rem; }
+
+.shelf-menu { position: relative; }
+.menu-backdrop { position: fixed; inset: 0; z-index: 20; }
+.menu {
+  position: absolute; z-index: 21; top: calc(100% + 0.375rem); left: 0; width: 15rem; max-height: 22rem; overflow-y: auto;
+  background: var(--read-card); border: 1px solid var(--read-line); border-radius: var(--r2); padding: 0.375rem;
+  box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, .12);
+  > button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 2.375rem;
+    padding: 0 0.625rem; border: 0; background: none; border-radius: var(--r1); color: var(--read-fg); font-size: 0.875rem; text-align: left;
+    &:hover { background: var(--read-chip); } }
+}
+.menu-head { margin: 0.25rem 0.625rem 0.375rem; }
+.menu-empty { margin: 0.25rem 0.625rem; font-size: 0.8125rem; color: var(--read-sub); }
+.menu-new { display: flex; gap: 0.375rem; padding: 0.5rem 0.25rem 0.25rem; border-top: 1px solid var(--read-line); margin-top: 0.375rem; }
+
+.text { max-width: 62ch; font-size: 0.9375rem; line-height: 1.6; margin-top: 1.5rem; }
+.text.clamped { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.link { background: none; border: 0; padding: 0; margin-top: 0.375rem; color: var(--read-fg); font-size: 0.875rem; text-decoration: underline; text-underline-offset: 3px; }
+
+.toc { margin-top: 2rem; max-width: 36rem;
+  h2 { font-family: var(--read-display); font-weight: 500; font-size: 1.0625rem; margin: 0 0 0.5rem; }
+  ol { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; gap: 1rem; padding: 0.6875rem 0; border-bottom: 1px solid var(--read-line); font-size: 0.875rem; }
+  li.done { color: var(--read-sub); }
+  li.here { font-weight: 600; }
+  .t { flex: 1; min-width: 0; }
+  .pg { font-family: var(--read-mono); font-size: 0.75rem; color: var(--read-sub); }
+  li.here .pg { color: var(--read-fg); }
+}
+.here-tag { margin-left: 0.5rem; padding: 0.0625rem 0.375rem; border-radius: var(--r1); background: var(--read-yellow); color: var(--read-ink);
+  font-family: var(--read-mono); font-size: 0.625rem; font-weight: 400; text-transform: uppercase; }
+.manage { margin-top: 2rem; font-size: 0.8125rem; a { color: var(--read-sub); } }
+.loading { text-align: center; padding: 4rem 0; }

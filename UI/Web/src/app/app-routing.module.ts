@@ -53,6 +53,11 @@ export const routes: Routes = [
         loadChildren: () => import('./_routes/want-to-read-routing.module').then(m => m.routes)
       },
       {
+        path: 'search',
+        title: 'Search',
+        loadComponent: () => import('./read-search/read-search.component').then(c => c.ReadSearchComponent)
+      },
+      {
         path: 'home',
         loadChildren: () => import('./_routes/dashboard-routing.module').then(m => m.routes)
       },
@@ -95,12 +100,28 @@ export const routes: Routes = [
         resolve: { library: libraryResolver },
         children: [
           {
+            // read.: the simple library (search, 4 filters, sort)
             path: '',
             pathMatch: 'full',
+            title: 'Library',
+            loadComponent: () => import('./read-library/read-library.component').then(c => c.ReadLibraryComponent)
+          },
+          {
+            // Kavita's full library view with every filter, kept for power use
+            path: 'all',
             loadChildren: () => import('./_routes/library-detail-routing.module').then(m => m.routes)
           },
           {
+            // read.: the book page
             path: 'series/:seriesId',
+            pathMatch: 'full',
+            data: {titleField: 'series', titleProp: 'name'},
+            resolve: { series: seriesResolver },
+            loadComponent: () => import('./read-book/read-book.component').then(c => c.ReadBookComponent)
+          },
+          {
+            // Kavita's full series page (edit details, volumes, files) for admins
+            path: 'series/:seriesId/manage',
             pathMatch: 'full',
             data: {titleField: 'series', titleProp: 'name', titleSuffix: ' Details'},
             resolve: { series: seriesResolver },

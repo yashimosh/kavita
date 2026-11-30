@@ -1,0 +1,91 @@
+@if (series(); as s) {
+  <article class="book">
+    <div class="cover-col">
+      <div class="cover"><span class="cover-name">{{ s.name }}</span><img [src]="imageService.getSeriesCoverImage(s.id)" alt="" onerror="this.style.display='none'" /></div>
+    </div>
+
+    <div class="main">
+      <h1>{{ s.name }}</h1>
+      @if (authors().length) { <p class="by">{{ authors().join(', ') }}</p> }
+      <p class="facts read-label">
+        @if (place(); as p) { <span>{{ p.totalPages }} pages</span> } @else if (s.pages) { <span>{{ s.pages }} pages</span> }
+        @if (s.avgHoursToRead) { <span>~{{ hours(s.avgHoursToRead) }}</span> }
+        @if (meta()?.releaseYear) { <span>{{ meta()?.releaseYear }}</span> }
+        <span>{{ s.format === 3 ? 'EPUB' : s.format === 4 ? 'PDF' : 'Book' }}</span>
+      </p>
+
+      @if (place(); as p) {
+        @if (started()) {
+          <div class="bk-progress">
+            <div class="read-label bk-progress-row"><span>Page {{ p.page }} / {{ p.totalPages }}</span><span>{{ p.percent }}%</span></div>
+            <div class="track"><i [style.width.%]="p.percent"></i></div>
+          </div>
+        }
+      }
+
+      <div class="actions">
+        <button type="button" class="btn btn-primary act-main" (click)="read()">
+          @if (finished()) { Read again } @else if (started()) { Continue reading } @else { Start reading }
+          <i class="fa-solid fa-arrow-right ms-2" aria-hidden="true"></i>
+        </button>
+
+        <div class="shelf-menu">
+          <button type="button" class="btn btn-secondary" [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(!menuOpen())">
+            {{ shelfLabel() }} <i class="fa-solid fa-chevron-down ms-2" aria-hidden="true"></i>
+          </button>
+          @if (menuOpen()) {
+            <div class="menu-backdrop" (click)="menuOpen.set(false)"></div>
+            <div class="menu" role="menu" aria-label="Shelves">
+              <p class="read-label menu-head">Shelves</p>
+              @for (sh of shelves(); track sh.id) {
+                <button type="button" role="menuitemcheckbox" [attr.aria-checked]="onShelves().has(sh.id)" (click)="toggleShelf(sh)">
+                  <span>{{ sh.title }}</span>
+                  @if (onShelves().has(sh.id)) { <i class="fa-solid fa-check" aria-hidden="true"></i> }
+                </button>
+              } @empty {
+                <p class="menu-empty">No shelves yet.</p>
+              }
+              <div class="menu-new">
+                <input class="form-control form-control-sm" placeholder="New shelf" aria-label="New shelf name"
+                       [ngModel]="newShelf()" (ngModelChange)="newShelf.set($event)" (keyup.enter)="createShelf()" />
+                <button type="button" class="btn btn-sm btn-secondary" (click)="createShelf()" [disabled]="!newShelf().trim()">Add</button>
+              </div>
+            </div>
+          }
+        </div>
+
+        <div class="dl">
+          <app-download-button [entity]="s" [entityType]="DownloadEntityType.Series" [libraryId]="s.libraryId" [seriesId]="s.id" />
+        </div>
+      </div>
+
+      @if (summary()) {
+        <div class="text" [class.clamped]="!showAllText()" [innerHTML]="summary()"></div>
+        <button type="button" class="link" (click)="showAllText.set(!showAllText())">{{ showAllText() ? 'Less' : 'More' }}</button>
+      }
+
+      @if (toc().length > 0) {
+        <section class="toc">
+          <h2>Contents</h2>
+          <ol>
+            @for (r of visibleToc(); track $index) {
+              <li [class]="r.state">
+                <span class="t">{{ r.title }}@if (r.state === 'here') { <span class="here-tag">you are here</span> }</span>
+                <span class="pg">{{ r.page }}</span>
+              </li>
+            }
+          </ol>
+          @if (toc().length > 8) {
+            <button type="button" class="link" (click)="showAllToc.set(!showAllToc())">{{ showAllToc() ? 'Show fewer' : 'All ' + toc().length + ' chapters' }}</button>
+          }
+        </section>
+      }
+
+      @if (accountService.hasAdminRole()) {
+        <p class="manage"><a class="dark-exempt" [routerLink]="['/library', s.libraryId, 'series', s.id, 'manage']">Manage this book (details, files, volumes)</a></p>
+      }
+    </div>
+  </article>
+} @else {
+  <div class="loading"><span class="spinner-border spinner-border-sm" role="status" aria-label="Loading"></span></div>
+}

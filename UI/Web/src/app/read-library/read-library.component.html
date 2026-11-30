@@ -1,0 +1,73 @@
+<section class="lib">
+  <header class="head">
+    <div class="title">
+      @if (libraries().length > 1) {
+        <select class="form-select lib-pick" [ngModel]="libraryId()" (ngModelChange)="switchLibrary(+$event)" aria-label="Library">
+          @for (l of libraries(); track l.id) { <option [value]="l.id">{{ l.name }}</option> }
+        </select>
+      } @else {
+        <h1>Library</h1>
+      }
+      @if (allCount() !== null) { <span class="read-label">{{ allCount() }} books</span> }
+    </div>
+    <div class="find">
+      <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+      <input class="form-control" type="search" placeholder="Search this library" aria-label="Search this library"
+             [ngModel]="search()" (ngModelChange)="onSearch($event)" />
+    </div>
+  </header>
+
+  <div class="bar">
+    <div class="filters" role="tablist" aria-label="Show">
+      @for (f of filters; track f.id) {
+        <button type="button" role="tab" class="read-chip" [class.is-on]="filter() === f.id" [attr.aria-selected]="filter() === f.id" (click)="setFilter(f.id)">
+          {{ f.label }}@if (f.id === 'reading' && readingCount()) { <span class="n">{{ readingCount() }}</span> }
+        </button>
+      }
+    </div>
+    <label class="sort">
+      <span class="read-label">Sort</span>
+      <select class="form-select form-select-sm" [ngModel]="sort()" (ngModelChange)="setSort($event)">
+        @for (s of sorts; track s.id) { <option [value]="s.id">{{ s.label }}</option> }
+      </select>
+    </label>
+  </div>
+
+  @if (search() && !loading()) {
+    <p class="result-line">{{ total() }} {{ total() === 1 ? 'book' : 'books' }} for "{{ search() }}" <button type="button" class="link" (click)="clearSearch()">Clear</button></p>
+  }
+
+  <ul class="grid">
+    @for (s of items(); track s.id) {
+      @let p = percent(s);
+      <li>
+        <a class="dark-exempt" [routerLink]="['/library', s.libraryId, 'series', s.id]" [title]="s.name">
+          <span class="cover">
+            <span class="cover-name">{{ s.name }}</span>
+            <img [src]="imageService.getSeriesCoverImage(s.id)" alt="" loading="lazy" onerror="this.style.display='none'" />
+            @if (p >= 100) { <span class="done">Read</span> }
+          </span>
+          @if (p > 0 && p < 100) { <span class="track" aria-hidden="true"><i [style.width.%]="p"></i></span> }
+          <span class="name">{{ s.name }}</span>
+        </a>
+      </li>
+    }
+  </ul>
+
+  @if (!loading() && items().length === 0) {
+    <div class="empty">
+      @if (search()) {
+        <p>No book matches "{{ search() }}".</p>
+      } @else if (filter() === 'reading') {
+        <p>You are not in the middle of any book.</p>
+      } @else if (filter() === 'finished') {
+        <p>No finished books yet.</p>
+      } @else {
+        <p>Nothing here yet.</p>
+      }
+    </div>
+  }
+
+  <div #sentinel class="sentinel" aria-hidden="true"></div>
+  @if (loading()) { <div class="loading"><span class="spinner-border spinner-border-sm" role="status" aria-label="Loading"></span></div> }
+</section>
