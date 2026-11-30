@@ -45,7 +45,8 @@ export class ReadMoreComponent {
   });
 
   private readonly normalizedText = computed(() =>
-    this.text()?.replace(/\n/g, '<br>') ?? ''
+    // read.: imported descriptions often carry raw markdown ** marks
+    this.text()?.replace(/\*\*/g, '').replace(/\n/g, '<br>') ?? ''
   );
 
   private readonly exceedsMaxLength = computed(() =>

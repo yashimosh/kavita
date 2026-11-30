@@ -1,3 +1,4 @@
+import {ReadLibraryQuery} from './read-library.query';
 import {computed, inject, Injectable, signal} from '@angular/core';
 import {HttpClient} from '@angular/common/http';
 import {Router} from '@angular/router';
@@ -52,6 +53,7 @@ export class ReadNowService {
   private readonly readerService = inject(ReaderService);
   private readonly bookService = inject(BookService);
   private readonly imageService = inject(ImageService);
+  private readonly libraryQuery = inject(ReadLibraryQuery);
   private readonly baseUrl = environment.apiUrl;
 
   readonly current = signal<NowReading | null>(null);
@@ -69,10 +71,13 @@ export class ReadNowService {
     } catch { return null; }
   }
 
-  /** Loads the book you are in the middle of (first on-deck series). */
+  /**
+   * Loads the book you are in the middle of: the most recently read book that is started and not finished.
+   * (Kavita's on-deck list drops books after a while; this matches the Library "Reading" filter and Home's Up next.)
+   */
   refresh() {
-    this.seriesService.getOnDeck(0, 1).pipe(
-      map(res => res.result?.[0] ?? null),
+    this.libraryQuery.page({filter: 'reading', sort: 'recent-read', pageSize: 1}).pipe(
+      map(res => res.items[0] ?? null),
       switchMap(series => {
         if (!series) return of(null);
         return this.readerService.getCurrentChapter(series.id).pipe(

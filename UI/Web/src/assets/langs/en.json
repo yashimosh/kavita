@@ -1802,7 +1802,7 @@
         "selected-alt": "Selected",
         "volume-count": "{{ num }} vol",
         "chapter-count": "{{ num }} ch",
-        "issue-count": "{{ num }} issues"
+        "issue-count": "{{ num }} ch"
     },
 
     "metadata-provider-title-pipe": {
@@ -3705,9 +3705,9 @@
         "popular-person-title": "Popular {{role}}",
 
 
-        "series-count": "{{num}} books",
-        "volume-count": "{{num}} Volumes",
-        "file-count": "{{num}} Files",
+        "series-count": "Books: {{num}}",
+        "volume-count": "Volumes: {{num}}",
+        "file-count": "Files: {{num}}",
         "genre-count": "{{num}} Genres",
         "tag-count": "{{num}} Tags",
         "people-count": "{{num}} People",
@@ -4740,10 +4740,10 @@
         "promoted": "Promoted",
         "select-all": "Select All",
         "deselect-all": "Deselect All",
-        "series-count": "{{num}} books",
-        "item-count": "{{num}} Items",
-        "chapter-count": "{{num}} Chapters",
-        "issue-count": "{{num}} Issues",
+        "series-count": "Books: {{num}}",
+        "item-count": "Items: {{num}}",
+        "chapter-count": "Chapters: {{num}}",
+        "issue-count": "Chapters: {{num}}",
         "no-data": "No Data",
         "confirm": "Confirm",
         "selected": "Selected",

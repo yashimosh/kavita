@@ -42,7 +42,7 @@
 }
 
 .diff-to {
-  background: var(--diff-to-bg, rgba(74, 198, 148, 0.12));
+  background: var(--diff-to-bg, var(--read-chip));
 }
 
 .array-items .badge {

@@ -23,7 +23,7 @@ export class CircularLoaderComponent {
   /**
    * Color of the Downloader bar
    */
-  outerStrokeColor = input<string>('#4ac694');
+  outerStrokeColor = input<string>('#E3261C');
   backgroundColor= input<string>('#000');
   fontSize = input<number>(36);
   /**
