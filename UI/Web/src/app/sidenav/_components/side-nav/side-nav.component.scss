@@ -1,5 +1,5 @@
-// read. side nav: what you are reading, your shelves, and a few actions at the bottom.
-// The container size/position/collapse come from theme/components/_sidenav.scss.
+// read. side nav: the book you are in, library views, your shelves (drop a cover on one to add it),
+// and a footer with appearance + actions. Size/position/collapse come from theme/components/_sidenav.scss.
 
 :host ::ng-deep .side-nav-container.read-side {
   background: transparent;
@@ -9,74 +9,125 @@
   top: var(--nav-offset);
   height: calc(var(--vh, 1vh) * 100 - var(--nav-offset)) !important;
   padding: 1rem 0.75rem 0 0.75rem;
-
-  .side-nav { display: flex; flex-direction: column; height: 100%; overflow-y: auto; }
+  .side-nav { display: flex; flex-direction: column; height: 100%; overflow-y: auto; overflow-x: hidden; }
+  &.closed { padding: 0.75rem 0 0; }
 }
-
-// On phones/tablets the side nav is a drawer over the page: give it a solid ground
 @media (max-width: 991px) {
   :host ::ng-deep .side-nav-container.read-side:not(.closed) { background: var(--read-bg); }
 }
 
-.rs-section { margin-bottom: 1.25rem; }
+ul { list-style: none; margin: 0; padding: 0; }
 
+.rs-section { margin-bottom: 1.25rem; }
 .rs-head {
-  display: flex; align-items: center; justify-content: space-between;
-  margin: 0 0 0.5rem; padding: 0 0.5rem;
+  display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+  margin: 0 0 0.375rem; padding: 0 0.5rem; min-height: 1.75rem;
   font-family: var(--read-mono); font-size: 0.6875rem; font-weight: 500;
   letter-spacing: .06em; text-transform: uppercase; color: var(--read-sub);
   a { color: inherit; text-decoration: none; &:hover { color: var(--read-fg); } }
 }
+.rs-head-n { margin-left: 0.25rem; opacity: .7; }
 .rs-add {
   width: 1.75rem; height: 1.75rem; border-radius: var(--r2); border: 1px solid var(--read-line);
   background: var(--read-card); color: var(--read-fg); display: grid; place-items: center; font-size: 0.75rem; cursor: pointer;
   &:hover { border-color: var(--read-fg); }
 }
 
-ul { list-style: none; margin: 0; padding: 0; }
-
-/* reading */
-.rs-reading a {
-  display: flex; align-items: center; gap: 0.625rem; padding: 0.375rem 0.5rem; border-radius: var(--r2);
-  color: var(--read-fg); text-decoration: none;
-  img { width: 1.75rem; height: 2.625rem; object-fit: cover; border-radius: var(--r1); flex: none; background: var(--read-chip); }
-  &:hover, &.is-on { background: var(--read-card); }
+/* ---- now reading card ---- */
+.rs-now {
+  background: var(--read-card); border-radius: var(--r3); padding: 0.75rem; margin-bottom: 1.25rem;
+  display: flex; flex-direction: column; gap: 0.625rem;
 }
-.rs-book { display: flex; flex-direction: column; gap: 0.375rem; min-width: 0; flex: 1; }
-.rs-book-title { font-size: 0.8125rem; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-now-book {
+  display: flex; gap: 0.75rem; color: var(--read-fg); text-decoration: none;
+  img { width: 2.75rem; aspect-ratio: 2/3; object-fit: cover; border-radius: var(--r1); flex: none; background: var(--read-chip); }
+}
+.rs-now-text { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.rs-now-title { font-size: 0.875rem; font-weight: 600; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rs-now-meta { font-family: var(--read-mono); font-size: 0.6875rem; color: var(--read-sub); }
+.rs-continue {
+  display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: 2.5rem; padding: 0 0.75rem;
+  background: var(--read-yellow); color: var(--read-ink); border: 0; border-radius: var(--r2);
+  font-size: 0.8125rem; font-weight: 600; cursor: pointer; text-align: left;
+  > * { position: relative; z-index: 1; }
+  .rs-continue-meta { font-family: var(--read-mono); font-size: 0.625rem; font-weight: 400; color: rgba(10, 10, 10, .62); flex: 1; }
+  i { margin-left: auto; }
+  &:hover { filter: brightness(.96); }
+}
+
 .rs-track { height: 3px; background: var(--read-chip); position: relative; display: block;
   i { position: absolute; inset: 0 auto 0 0; background: var(--read-red); }
 }
 
-/* shelves */
-.rs-shelves a {
-  display: flex; align-items: center; gap: 0.5rem; min-height: 2.5rem; padding: 0 0.625rem;
+/* ---- also reading ---- */
+.rs-reading a {
+  display: flex; align-items: center; gap: 0.625rem; padding: 0.375rem 0.5rem; border-radius: var(--r2);
+  color: var(--read-fg); text-decoration: none;
+  img { width: 1.5rem; aspect-ratio: 2/3; object-fit: cover; border-radius: var(--r1); flex: none; background: var(--read-chip); }
+  &:hover, &.is-on { background: var(--read-card); }
+}
+.rs-book { display: flex; flex-direction: column; gap: 0.375rem; min-width: 0; flex: 1; }
+.rs-book-title { font-size: 0.8125rem; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- lists (library views, shelves) ---- */
+.rs-list a {
+  display: flex; align-items: center; gap: 0.625rem; min-height: 2.375rem; padding: 0 0.625rem;
   border-radius: var(--r2); color: var(--read-fg); text-decoration: none; position: relative;
+  i { width: 1rem; text-align: center; font-size: 0.8125rem; color: var(--read-sub); }
   &:hover { background: var(--read-card); }
-  &.is-on { background: var(--read-card); font-weight: 600; }
+  &.is-on { background: var(--read-card); font-weight: 600; i { color: var(--read-fg); } }
   &.is-on::before { content: ""; position: absolute; left: 0; top: 0.5rem; bottom: 0.5rem; width: 3px; background: var(--read-fg); }
 }
-.rs-name { flex: 1; min-width: 0; font-size: 0.9375rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-name { flex: 1; min-width: 0; font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rs-count { font-family: var(--read-mono); font-size: 0.6875rem; color: var(--read-sub); }
+.rs-dot { width: 0.5rem; height: 0.5rem; border-radius: var(--r1); background: var(--read-line); flex: none; }
+.rs-shelves a.is-on .rs-dot { background: var(--read-fg); }
 .rs-empty { padding: 0.25rem 0.625rem; font-size: 0.8125rem; color: var(--read-sub); }
-
+.rs-find { margin: 0 0 0.5rem; }
 .rs-new { padding: 0 0.25rem 0.75rem; }
 .rs-new-actions { display: flex; gap: 0.375rem; margin-top: 0.375rem; }
 
-/* footer: pinned to the bottom of the side nav */
+/* ---- drag a book onto a shelf ---- */
+.rs-drop-hint {
+  padding: 0.125rem 0.5rem; border-radius: var(--r1);
+  background: var(--read-yellow); color: var(--read-ink);
+}
+:host ::ng-deep .is-dragging .rs-shelves a { outline: 1px dashed var(--read-line); outline-offset: -1px; }
+.rs-shelves a.drop-on, .rs-initial.drop-on { background: var(--read-yellow) !important; color: var(--read-ink) !important; outline: 0 !important; }
+.rs-shelves a.drop-on .rs-count { color: var(--read-ink); }
+.rs-shelves a.just-added { animation: rs-added 1.2s ease-out; }
+@keyframes rs-added { 0% { background: var(--read-yellow); color: var(--read-ink); } 100% { background: transparent; } }
+
+/* ---- footer ---- */
 .rs-foot {
   margin-top: auto; padding: 0.75rem 0 1rem; border-top: 1px solid var(--read-line);
-  display: flex; flex-direction: column; gap: 2px;
-  button, a {
-    display: flex; align-items: center; gap: 0.75rem; min-height: 2.375rem; padding: 0 0.625rem;
-    background: none; border: 0; border-radius: var(--r2); text-align: left; text-decoration: none;
-    color: var(--read-sub); font-size: 0.8125rem; cursor: pointer;
-    i { width: 1rem; text-align: center; font-size: 0.8125rem; }
-    &:hover { color: var(--read-fg); background: var(--read-card); }
+  display: flex; flex-direction: column; gap: 0.5rem;
+}
+.rs-scheme {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 3px;
+  background: var(--read-card); border-radius: var(--r2);
+  button {
+    display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0.375rem 0;
+    background: none; border: 0; border-radius: var(--r1); color: var(--read-sub); cursor: pointer;
+    font-family: var(--read-mono); font-size: 0.5625rem; letter-spacing: .05em; text-transform: uppercase;
+    i { font-size: 0.8125rem; }
+    &:hover { color: var(--read-fg); }
+    &.is-on { background: var(--read-fg); color: var(--read-bg); }
   }
 }
+.rs-foot-row {
+  display: flex; gap: 0.375rem;
+  button, a {
+    display: flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 2.375rem; padding: 0 0.75rem;
+    background: var(--read-card); border: 0; border-radius: var(--r2); color: var(--read-fg); text-decoration: none;
+    font-size: 0.8125rem; cursor: pointer;
+    &:hover { background: var(--read-chip); }
+  }
+  button { flex: 1; }
+  a { width: 2.375rem; padding: 0; }
+}
 
-/* collapsed rail */
+/* ---- collapsed rail ---- */
 .rs-rail {
   display: flex; flex-direction: column; align-items: center; gap: 0.25rem;
   a {
@@ -87,3 +138,8 @@ ul { list-style: none; margin: 0; padding: 0; }
   }
   .rs-initial { font-family: var(--read-display); font-size: 0.9375rem; border: 1px solid var(--read-line); }
 }
+.rs-rail-now {
+  width: 2.25rem; padding: 3px; margin-bottom: 0.25rem; border: 0; border-radius: var(--r2); background: var(--read-yellow); cursor: pointer;
+  img { width: 100%; aspect-ratio: 2/3; object-fit: cover; border-radius: var(--r1); display: block; position: relative; z-index: 1; }
+}
+.rs-rail-rule { width: 1.25rem; height: 1px; background: var(--read-line); margin: 0.375rem 0; }

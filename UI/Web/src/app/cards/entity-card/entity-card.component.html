@@ -8,7 +8,7 @@
     @let entityProgress = progress();
 
     <!-- Card Image & Overlay Area -->
-    <div class="overlay" (click)="handleClick($event)">
+    <div class="overlay" (click)="handleClick($event)" draggable="true" (dragstart)="onDragStart($event)">
 
       <app-image
         [height]="cardHeight()"

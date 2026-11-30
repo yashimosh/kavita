@@ -6,27 +6,56 @@
   @if (accountService.currentUser()) {
     <div class="side-nav-container no-donate read-side"
          [class.closed]="sideNavCollapsed"
-         [class.hidden]="!sideNavVisible">
+         [class.hidden]="!sideNavVisible"
+         [class.is-dragging]="dragging()"
+         (dragenter)="onDragEnter($event)" (dragleave)="onDragLeave($event)">
       <div class="side-nav">
 
         @if (sideNavCollapsed) {
           <!-- Collapsed: one icon per place -->
           <nav class="rs-rail" aria-label="Main">
+            @if (readNow.current(); as n) {
+              <button type="button" class="rs-rail-now read-grain" (click)="readNow.resume()" [title]="'Continue ' + n.series.name">
+                <img [src]="n.coverUrl" alt="" />
+              </button>
+            }
             <a class="dark-exempt" routerLink="/home" routerLinkActive="is-on" title="Today"><i class="fa-solid fa-house" aria-hidden="true"></i></a>
             <a class="dark-exempt" routerLink="/library/1" routerLinkActive="is-on" title="Library"><i class="fa-solid fa-book" aria-hidden="true"></i></a>
             <a class="dark-exempt" routerLink="/shelves" routerLinkActive="is-on" [routerLinkActiveOptions]="{exact: true}" title="Shelves"><i class="fa-solid fa-bars-staggered" aria-hidden="true"></i></a>
+            <span class="rs-rail-rule"></span>
             @for (shelf of shelves(); track shelf.id) {
-              <a class="dark-exempt rs-initial" [routerLink]="['/shelves', shelf.id]" routerLinkActive="is-on" [title]="shelf.title">{{ shelf.title.charAt(0) }}</a>
+              <a class="dark-exempt rs-initial" [routerLink]="['/shelves', shelf.id]" routerLinkActive="is-on" [title]="shelf.title"
+                 [class.drop-on]="dropTarget() === shelf.id"
+                 (dragover)="onDragOver($event, shelf)" (dragleave)="dropTarget.set(0)" (drop)="onDrop($event, shelf)">{{ shelf.title.charAt(0) }}</a>
             }
           </nav>
         } @else {
 
-          <!-- Books in progress -->
-          @if (reading().length > 0) {
+          <!-- Now reading: the book you are in, with a way back into it -->
+          @if (readNow.current(); as n) {
+            <section class="rs-now" aria-label="Now reading">
+              <a class="rs-now-book dark-exempt" [routerLink]="['/library', n.libraryId, 'series', n.series.id]">
+                <img [src]="n.coverUrl" alt="" />
+                <span class="rs-now-text">
+                  <span class="read-label">Now reading</span>
+                  <span class="rs-now-title">{{ n.series.name }}</span>
+                  <span class="rs-now-meta">p. {{ n.page }} / {{ n.totalPages }} · {{ n.percent }}%</span>
+                  @if (n.minutesToChapterEnd !== null) { <span class="rs-now-meta">{{ n.minutesToChapterEnd }} min to chapter end</span> }
+                </span>
+              </a>
+              <span class="rs-track" aria-hidden="true"><i [style.width.%]="n.percent"></i></span>
+              <button type="button" class="rs-continue read-grain" (click)="readNow.resume()">
+                <span>Continue reading</span>
+                <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+              </button>
+            </section>
+          }
+
+          @if (alsoReading().length > 0) {
             <section class="rs-section">
-              <h2 class="rs-head"><span>Reading</span></h2>
+              <h2 class="rs-head"><span>Also reading</span></h2>
               <ul class="rs-reading">
-                @for (s of reading(); track s.id) {
+                @for (s of alsoReading(); track s.id) {
                   @let p = s.pages > 0 ? Math.round(100 * s.pagesRead / s.pages) : 0;
                   <li>
                     <a class="dark-exempt" [routerLink]="['/library', s.libraryId, 'series', s.id]" routerLinkActive="is-on" [title]="s.name">
@@ -42,10 +71,24 @@
             </section>
           }
 
-          <!-- Shelves -->
+          <!-- Library views -->
+          <section class="rs-section">
+            <h2 class="rs-head"><span>Library</span></h2>
+            <ul class="rs-list">
+              <li><a class="dark-exempt" routerLink="/library/1" routerLinkActive="is-on"><i class="fa-solid fa-book" aria-hidden="true"></i><span class="rs-name">All books</span></a></li>
+              <li><a class="dark-exempt" routerLink="/want-to-read" routerLinkActive="is-on"><i class="fa-regular fa-star" aria-hidden="true"></i><span class="rs-name">Want to read</span></a></li>
+              <li><a class="dark-exempt" routerLink="/bookmarks" routerLinkActive="is-on"><i class="fa-regular fa-bookmark" aria-hidden="true"></i><span class="rs-name">Bookmarks</span></a></li>
+            </ul>
+          </section>
+
+          <!-- Shelves: tap to open, drop a book cover on one to add it -->
           <section class="rs-section">
             <h2 class="rs-head">
-              <a class="dark-exempt" routerLink="/shelves">Shelves</a>
+              @if (dragging()) {
+                <span class="rs-drop-hint">Drop on a shelf</span>
+              } @else {
+                <a class="dark-exempt" routerLink="/shelves">Shelves <span class="rs-head-n">{{ shelves().length }}</span></a>
+              }
               <button type="button" class="rs-add" (click)="openNewShelf()" title="New shelf" aria-label="New shelf"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
             </h2>
 
@@ -60,25 +103,43 @@
               </div>
             }
 
-            <ul class="rs-shelves">
-              @for (shelf of shelves(); track shelf.id) {
+            @if (shelves().length > 8) {
+              <input class="form-control form-control-sm rs-find" type="search" placeholder="Find a shelf" aria-label="Find a shelf"
+                     [ngModel]="shelfFilter()" (ngModelChange)="shelfFilter.set($event)" />
+            }
+
+            <ul class="rs-list rs-shelves">
+              @for (shelf of visibleShelves(); track shelf.id) {
                 <li>
-                  <a class="dark-exempt" [routerLink]="['/shelves', shelf.id]" routerLinkActive="is-on">
+                  <a class="dark-exempt" [routerLink]="['/shelves', shelf.id]" routerLinkActive="is-on"
+                     [class.drop-on]="dropTarget() === shelf.id" [class.just-added]="justAdded() === shelf.id"
+                     (dragover)="onDragOver($event, shelf)" (dragleave)="dropTarget.set(0)" (drop)="onDrop($event, shelf)">
+                    <span class="rs-dot" aria-hidden="true"></span>
                     <span class="rs-name">{{ shelf.title }}</span>
                     <span class="rs-count">{{ shelf.itemCount }}</span>
                   </a>
                 </li>
               } @empty {
-                <li class="rs-empty">No shelves yet.</li>
+                @if (shelfFilter()) {
+                  <li class="rs-empty">No shelf called "{{ shelfFilter() }}".</li>
+                } @else {
+                  <li class="rs-empty">No shelves yet. Use + to make one.</li>
+                }
               }
             </ul>
           </section>
 
           <!-- Footer: things you do, not places you go -->
           <footer class="rs-foot">
-            <button type="button" (click)="uploadBook()"><i class="fa-solid fa-arrow-up-from-bracket" aria-hidden="true"></i>Add a book</button>
-            <button type="button" (click)="scheme.cycle()"><i class="fa-solid fa-circle-half-stroke" aria-hidden="true"></i>{{ schemeLabel() }}</button>
-            <a class="dark-exempt" routerLink="/settings" fragment="account"><i class="fa-solid fa-gear" aria-hidden="true"></i>Settings</a>
+            <div class="rs-scheme" role="radiogroup" aria-label="Appearance">
+              <button type="button" role="radio" [attr.aria-checked]="scheme.choice() === 'system'" [class.is-on]="scheme.choice() === 'system'" (click)="scheme.set('system')" title="Follow device"><i class="fa-solid fa-circle-half-stroke" aria-hidden="true"></i><span>Auto</span></button>
+              <button type="button" role="radio" [attr.aria-checked]="scheme.choice() === 'light'" [class.is-on]="scheme.choice() === 'light'" (click)="scheme.set('light')" title="Light"><i class="fa-regular fa-sun" aria-hidden="true"></i><span>Light</span></button>
+              <button type="button" role="radio" [attr.aria-checked]="scheme.choice() === 'dark'" [class.is-on]="scheme.choice() === 'dark'" (click)="scheme.set('dark')" title="Dark"><i class="fa-regular fa-moon" aria-hidden="true"></i><span>Dark</span></button>
+            </div>
+            <div class="rs-foot-row">
+              <button type="button" (click)="uploadBook()"><i class="fa-solid fa-arrow-up-from-bracket" aria-hidden="true"></i>Add a book</button>
+              <a class="dark-exempt" routerLink="/settings" fragment="account" title="Settings" aria-label="Settings"><i class="fa-solid fa-gear" aria-hidden="true"></i></a>
+            </div>
           </footer>
         }
       </div>

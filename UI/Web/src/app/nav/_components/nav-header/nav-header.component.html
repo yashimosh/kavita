@@ -201,8 +201,9 @@
             <span class="spinner-border spinner-border-sm me-2" role="status" aria-label="Uploading"></span>
           }
 
+          @let sideNavOpen = navService.sideNavVisibilitySignal() && !navService.sideNavCollapsedSignal();
           @if (readNow.current(); as n) {
-            <button type="button" class="read-now d-none d-xl-flex read-grain" (click)="readNow.resume()" [title]="n.series.name">
+            <button type="button" class="read-now d-none read-grain" [class.d-xl-flex]="!sideNavOpen" (click)="readNow.resume()" [title]="n.series.name">
               <span class="read-label">Now</span>
               <span class="read-now-title">{{n.series.name}}</span>
               <span class="read-now-meta">p. {{n.page}} / {{n.totalPages}}</span>

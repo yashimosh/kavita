@@ -341,6 +341,16 @@ export class EntityCardComponent<T> implements OnInit {
     this.selectionInProgress = false;
   }
 
+  /** Lets the card be dropped on a shelf in the side nav (it carries the card's link) */
+  onDragStart(e: DragEvent) {
+    const route = this.titleRoute();
+    if (!e.dataTransfer || !route) return;
+    const url = route.startsWith('http') ? route : window.location.origin + (route.startsWith('/') ? '' : '/') + route;
+    e.dataTransfer.setData('text/uri-list', url);
+    e.dataTransfer.setData('text/plain', url);
+    e.dataTransfer.effectAllowed = 'copyLink';
+  }
+
   handleClick(event?: Event) {
     if (event) {
       event.stopPropagation();
