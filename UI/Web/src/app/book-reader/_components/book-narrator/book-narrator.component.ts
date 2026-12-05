@@ -1,5 +1,5 @@
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, effect, inject, input, OnInit, output, signal
+  ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, OnInit, output, signal
 } from '@angular/core';
 import {HttpClient} from '@angular/common/http';
 import {firstValueFrom} from 'rxjs';
@@ -8,24 +8,38 @@ import {environment} from '../../../../environments/environment';
 /** One piece the narrator speaks: a sentence (or a few short ones) and where it sits on the page. */
 interface Chunk { text: string; range: Range; }
 
-export interface NarrateVoice { id: string; name: string; accent: string; }
+/** Languages read aloud can speak. */
+export type NarrateLang = 'en' | 'ckb' | 'kmr';
+
+export interface NarrateVoice { id: string; name: string; tag: string; lang: NarrateLang; }
 
 /** Kept in step with the VOICES list in the narrate service (projects/narrate/server.py). */
 export const NARRATE_VOICES: NarrateVoice[] = [
-  {id: 'af_heart', name: 'Heart', accent: 'American'},
-  {id: 'af_bella', name: 'Bella', accent: 'American'},
-  {id: 'am_michael', name: 'Michael', accent: 'American'},
-  {id: 'am_fenrir', name: 'Fenrir', accent: 'American'},
-  {id: 'bf_emma', name: 'Emma', accent: 'British'},
-  {id: 'bm_george', name: 'George', accent: 'British'},
+  {id: 'af_heart', name: 'Heart', tag: 'US', lang: 'en'},
+  {id: 'af_bella', name: 'Bella', tag: 'US', lang: 'en'},
+  {id: 'am_michael', name: 'Michael', tag: 'US', lang: 'en'},
+  {id: 'am_fenrir', name: 'Fenrir', tag: 'US', lang: 'en'},
+  {id: 'bf_emma', name: 'Emma', tag: 'UK', lang: 'en'},
+  {id: 'bm_george', name: 'George', tag: 'UK', lang: 'en'},
+  {id: 'ckb_audiobook_f', name: 'دەنگی ژن', tag: 'کتێبی دەنگی', lang: 'ckb'},
+  {id: 'ckb_audiobook_m', name: 'دەنگی پیاو', tag: 'کتێبی دەنگی', lang: 'ckb'},
+  {id: 'ckb_studio_m', name: 'دەنگی پیاو', tag: 'ستۆدیۆ', lang: 'ckb'},
+  {id: 'kmr_berfin', name: 'Berfin', tag: 'jin', lang: 'kmr'},
+  {id: 'kmr_renas', name: 'Renas', tag: 'mêr', lang: 'kmr'},
 ];
+
+const DEFAULT_VOICE: Record<NarrateLang, string> = {en: 'af_heart', ckb: 'ckb_audiobook_f', kmr: 'kmr_berfin'};
 
 const SPEEDS = [0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 const BLOCKS = 'p, h1, h2, h3, h4, h5, h6, li, blockquote, dd, dt, figcaption, td, th, pre, div';
-const SKIP = 'script, style, rt, rp, sup, .no-observe, [aria-hidden="true"]';
+const SKIP = 'script, style, rt, rp, sup, .no-observe, [aria-hidden="true"], .sr-only, .visually-hidden';
 const HIGHLIGHT = 'narration';
 const ENGLISH = new Set(('the and of to a in is that it was for on with as he she his her i you be by at this ' +
   'not are from or had have but they we which were said there their been an one all would will so what').split(' '));
+const KURMANJI = new Set(('û ji di de ku bi li ew ev jî ne ya yê ên wî wê min te me we ser re da bo heta lê ' +
+  'hebû bû dibe kir got em hûn ez tu wan vê wê ji bo jê pê lê nav ber').split(' '));
+/** Letters Sorani has and Persian/Arabic do not */
+const SORANI_LETTERS = /[ەێۆڕڵڤ]/gu;
 
 type State = 'idle' | 'loading' | 'playing' | 'paused';
 
@@ -59,13 +73,17 @@ export class BookNarratorComponent implements OnInit {
   /** Load the next chapter */
   nextSection = output<void>();
 
-  readonly voices = NARRATE_VOICES;
+  /** Language of the book, decided from its text when reading starts */
+  lang = signal<NarrateLang>('en');
+  /** false while the language came from too little text (a title page); checked again on the next chapter */
+  private langSure = false;
+  readonly voices = computed(() => NARRATE_VOICES.filter(v => v.lang === this.lang()));
   readonly speeds = SPEEDS;
   available = signal(false);
   open = signal(false);
   state = signal<State>('idle');
   notice = signal('');
-  voice = signal(this.load('narrate.voice', 'af_heart'));
+  voice = signal(this.load('narrate.voice.en', this.load('narrate.voice', DEFAULT_VOICE.en)));
   speed = signal(Number(this.load('narrate.speed', '1')) || 1);
   settingsOpen = signal(false);
 
@@ -128,10 +146,20 @@ export class BookNarratorComponent implements OnInit {
     if (this.state() !== 'idle') return;
 
     this.chunks = this.collect(this.contentEl());
-    if (!this.isEnglish(this.chunks)) {
+    const found = this.detectLang(this.chunks);
+    if (found === null) {
       this.chunks = [];
-      this.notice.set('Read aloud works for English books for now.');
+      this.notice.set('Read aloud works for English and Kurdish (Sorani, Kurmanji) books for now.');
       return;
+    }
+    this.langSure = found !== 'unsure';
+    if (found !== 'unsure') {
+      this.useLang(found);
+      this.save(this.bookLangKey(), found);
+    } else {
+      // Too little text here: the language this book had last time, else a quick guess from this page.
+      const known = this.load(this.bookLangKey(), '') as NarrateLang | '';
+      this.useLang(known || this.guessLang(this.chunks));
     }
     if (this.chunks.length === 0) { this.toNextChapter(); return; }
     this.playAt(this.firstVisible());
@@ -181,7 +209,7 @@ export class BookNarratorComponent implements OnInit {
 
   setVoice(id: string) {
     this.voice.set(id);
-    this.save('narrate.voice', id);
+    this.save('narrate.voice.' + this.lang(), id);
     this.resumable = false;
     this.dropAudio();
     if (this.state() === 'playing' || this.state() === 'loading') this.playAt(this.index);
@@ -265,6 +293,11 @@ export class BookNarratorComponent implements OnInit {
     this.waitingForChapter = false;
     this.dropAudio();
     this.chunks = this.collect(this.contentEl());
+    if (!this.langSure) {
+      const found = this.detectLang(this.chunks);
+      if (found === null) { this.stop(false); this.notice.set('Read aloud works for English and Kurdish (Sorani, Kurmanji) books for now.'); return; }
+      if (found !== 'unsure') { this.langSure = true; this.useLang(found); this.save(this.bookLangKey(), found); }
+    }
     if (this.chunks.length === 0) { this.toNextChapter(); return; }
     this.playAt(0);
   }
@@ -300,9 +333,9 @@ export class BookNarratorComponent implements OnInit {
 
   private collect(root: HTMLElement): Chunk[] {
     const leaves = Array.from(root.querySelectorAll<HTMLElement>(BLOCKS)).filter(el =>
-      !el.closest(SKIP) && !el.querySelector(BLOCKS) && /[\p{L}\p{N}]/u.test(el.textContent ?? ''));
+      !el.closest(SKIP) && !el.querySelector(BLOCKS) && /[\p{L}\p{N}]/u.test(el.textContent ?? '') && this.shown(el));
     const chunks: Chunk[] = [];
-    const lang = document.documentElement.lang || 'en';
+    const lang = this.lang() === 'en' ? 'en' : this.lang() === 'ckb' ? 'ckb' : 'ku';
     const segmenter = typeof Intl !== 'undefined' && 'Segmenter' in Intl
       ? new (Intl as any).Segmenter(lang, {granularity: 'sentence'}) : null;
 
@@ -360,7 +393,8 @@ export class BookNarratorComponent implements OnInit {
     let start = a;
     while (b - start > 400) {
       const window = text.slice(start, start + 400);
-      let cut = Math.max(window.lastIndexOf('; '), window.lastIndexOf(', '), window.lastIndexOf(' — '));
+      let cut = Math.max(window.lastIndexOf('; '), window.lastIndexOf(', '), window.lastIndexOf(' — '),
+        window.lastIndexOf('، '), window.lastIndexOf('؛ '));
       if (cut < 120) cut = window.lastIndexOf(' ');
       if (cut < 60) cut = 400;
       out.push([start, start + cut + 1]);
@@ -386,12 +420,54 @@ export class BookNarratorComponent implements OnInit {
     return r;
   }
 
-  private isEnglish(chunks: Chunk[]) {
-    const words = chunks.slice(0, 80).map(c => c.text).join(' ').toLowerCase().match(/[\p{L}']+/gu) ?? [];
-    if (words.length < 8) return true; // too little text to judge (title page etc.)
-    const sample = words.slice(0, 600);
-    const hits = sample.filter(w => ENGLISH.has(w)).length;
-    return hits / sample.length >= 0.15;
+  /**
+   * English, Sorani (Arabic script with Sorani letters) or Kurmanji (Latin script, Kurmanji small words).
+   * null = something else (Persian, Arabic, Turkish...). 'unsure' = too little text to judge (title page, short section).
+   */
+  /** Switch language and its voice; sentences are split again with that language's rules */
+  private useLang(lang: NarrateLang) {
+    if (lang === this.lang()) return;
+    this.lang.set(lang);
+    this.voice.set(this.load('narrate.voice.' + lang, DEFAULT_VOICE[lang]));
+    this.dropAudio();
+    this.chunks = this.collect(this.contentEl());
+  }
+
+  private bookLangKey() { return 'narrate.lang.' + (this.bookTitle() || 'unknown').slice(0, 80); }
+
+  /** Best guess from a little text: Sorani letters, or more Kurmanji than English small words */
+  private guessLang(chunks: Chunk[]): NarrateLang {
+    const text = chunks.map(c => c.text).join(' ');
+    if ((text.match(SORANI_LETTERS) ?? []).length > 0) return 'ckb';
+    const words = text.toLowerCase().match(/[\p{L}']+/gu) ?? [];
+    const k = words.filter(w => KURMANJI.has(w)).length, e = words.filter(w => ENGLISH.has(w)).length;
+    return k > e ? 'kmr' : e > k ? 'en' : this.lang();
+  }
+
+  /** Visible on screen (not a screen-reader-only note or a collapsed box) */
+  private shown(el: HTMLElement) {
+    const r = el.getBoundingClientRect();
+    if (r.width <= 1 && r.height <= 1) return false;
+    const cs = getComputedStyle(el);
+    return cs.visibility !== 'hidden' && cs.display !== 'none';
+  }
+
+  private detectLang(chunks: Chunk[]): NarrateLang | null | 'unsure' {
+    const text = chunks.slice(0, 120).map(c => c.text).join(' ');
+    const arabic = (text.match(/\p{Script=Arabic}/gu) ?? []).length;
+    const latin = (text.match(/\p{Script=Latin}/gu) ?? []).length;
+    if (arabic + latin < 300) return 'unsure';
+    if (arabic > latin) {
+      const sorani = (text.match(SORANI_LETTERS) ?? []).length;
+      return sorani / arabic >= 0.02 ? 'ckb' : null;
+    }
+    const words = (text.toLowerCase().match(/[\p{L}']+/gu) ?? []).slice(0, 600);
+    if (words.length < 60) return 'unsure';
+    const share = (set: Set<string>) => words.filter(w => set.has(w)).length / words.length;
+    const en = share(ENGLISH), kmr = share(KURMANJI);
+    if (en >= 0.15 && en >= kmr) return 'en';
+    if (kmr >= 0.15) return 'kmr'; // Zazaki scores ~0.12 on this list; keep it out
+    return null;
   }
 
   private firstVisible() {
@@ -418,7 +494,8 @@ export class BookNarratorComponent implements OnInit {
     if (!r || r.width + r.height === 0) return;
     const view = this.viewRect();
     if (this.paged()) {
-      if (r.left >= view.right - 2 && tries < 4) {
+      // Off the page on either side: right-to-left books (Sorani) run their columns the other way.
+      if ((r.left >= view.right - 2 || r.right <= view.left + 2) && tries < 4) {
         this.nextPage.emit();
         setTimeout(() => this.keepInView(range, tries + 1), 450);
       }

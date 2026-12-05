@@ -35,9 +35,9 @@
         </div>
         <div class="nr-label">Voice</div>
         <div class="nr-chips">
-          @for (v of voices; track v.id) {
-            <button class="nr-chip" [class.on]="v.id === voice()" (click)="setVoice(v.id)" [title]="v.accent">
-              {{ v.name }} <span class="nr-accent">{{ v.accent === 'British' ? 'UK' : 'US' }}</span>
+          @for (v of voices(); track v.id) {
+            <button class="nr-chip" [class.on]="v.id === voice()" (click)="setVoice(v.id)" [attr.dir]="lang() === 'ckb' ? 'rtl' : null">
+              {{ v.name }} <span class="nr-accent">{{ v.tag }}</span>
             </button>
           }
         </div>
