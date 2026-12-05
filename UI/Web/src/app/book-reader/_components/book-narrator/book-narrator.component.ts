@@ -425,7 +425,7 @@ export class BookNarratorComponent implements OnInit {
       return;
     }
     const margin = 96;
-    if (r.top < view.top + margin || r.bottom > window.innerHeight - margin * 1.5) {
+    if (r.top < view.top + margin || r.bottom > window.innerHeight - 220) { // 220px = player + bottom bar
       const el = range.startContainer.parentElement;
       el?.scrollIntoView({block: 'center', behavior: 'smooth'});
     }
