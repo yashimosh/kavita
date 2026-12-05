@@ -1,0 +1,47 @@
+@if (open()) {
+  <div class="nr-bar" role="region" aria-label="Read aloud" (click)="$event.stopPropagation()">
+    @if (notice(); as n) { <div class="nr-notice" role="status">{{ n }}</div> }
+    <div class="nr-controls">
+      <button class="nr-btn" (click)="skip(-1)" [disabled]="state() === 'idle'" title="Previous sentence" aria-label="Previous sentence">
+        <i class="fa-solid fa-backward-step" aria-hidden="true"></i>
+      </button>
+      <button class="nr-btn nr-play" (click)="toggle()" [attr.aria-label]="state() === 'playing' || state() === 'loading' ? 'Pause' : 'Play'"
+              [title]="state() === 'playing' || state() === 'loading' ? 'Pause' : 'Play'">
+        @if (state() === 'loading') {
+          <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+        } @else if (state() === 'playing') {
+          <i class="fa-solid fa-pause" aria-hidden="true"></i>
+        } @else {
+          <i class="fa-solid fa-play" aria-hidden="true"></i>
+        }
+      </button>
+      <button class="nr-btn" (click)="skip(1)" [disabled]="state() === 'idle'" title="Next sentence" aria-label="Next sentence">
+        <i class="fa-solid fa-forward-step" aria-hidden="true"></i>
+      </button>
+      <button class="nr-btn nr-speed" (click)="settingsOpen.set(!settingsOpen())" [attr.aria-expanded]="settingsOpen()" title="Voice and speed" aria-label="Voice and speed">
+        {{ speedLabel(speed()) }}
+      </button>
+      <button class="nr-btn" (click)="close()" title="Stop reading aloud" aria-label="Stop reading aloud">
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
+    </div>
+    @if (settingsOpen()) {
+      <div class="nr-settings">
+        <div class="nr-label">Speed</div>
+        <div class="nr-chips">
+          @for (s of speeds; track s) {
+            <button class="nr-chip" [class.on]="s === speed()" (click)="setSpeed(s)">{{ speedLabel(s) }}</button>
+          }
+        </div>
+        <div class="nr-label">Voice</div>
+        <div class="nr-chips">
+          @for (v of voices; track v.id) {
+            <button class="nr-chip" [class.on]="v.id === voice()" (click)="setVoice(v.id)" [title]="v.accent">
+              {{ v.name }} <span class="nr-accent">{{ v.accent === 'British' ? 'UK' : 'US' }}</span>
+            </button>
+          }
+        </div>
+      </div>
+    }
+  </div>
+}

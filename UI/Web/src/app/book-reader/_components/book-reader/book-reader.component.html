@@ -55,6 +55,14 @@
       </div>
     </div>
 
+    <app-book-narrator [contentEl]="bookContentElemRef().nativeElement"
+                       [paged]="layoutMode() !== BookPageLayoutMode.Default"
+                       [canGoNext]="!isNextDisabled()"
+                       [loading]="isLoading()"
+                       [bookTitle]="bookTitle()"
+                       (nextPage)="nextPage()"
+                       (nextSection)="narrationNextSection()" />
+
     <ng-template #topActionBar>
       @if (shouldShowMenu()) {
         <div class="reader-header">
@@ -92,6 +100,11 @@
               @if (debugMode()) {
                 <button class="btn btn-secondary btn-icon me-1" (click)="logSelectedElement()">B</button>
                 <button class="btn btn-secondary btn-icon me-1" (click)="debugInsertViewportView()">V</button>
+              }
+              @if (narrator()?.available()) {
+                <button class="btn btn-icon rd-btn" (click)="narrator()?.start()" title="Read aloud" aria-label="Read aloud">
+                  <i class="fa-solid fa-headphones" aria-hidden="true"></i>
+                </button>
               }
               <button class="btn btn-icon rd-btn" (click)="viewToCDrawer()" title="Contents" aria-label="Contents">
                 <i class="fa-regular fa-rectangle-list" aria-hidden="true"></i>
