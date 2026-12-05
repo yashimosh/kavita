@@ -67,6 +67,7 @@ import {ThemeService} from "../../../_services/theme.service";
 import {BookChapterItem} from "../../_models/book-chapter-item";
 import {LibraryType} from "../../../_models/library/library";
 import {PAGING_DIRECTION} from "../../../manga-reader/_models/reader-enums";
+import {BookNarratorComponent} from "../book-narrator/book-narrator.component";
 import {BookPageLayoutMode} from "../../../_models/readers/book-page-layout-mode";
 import {ReadingDirection} from "../../../_models/preferences/reading-direction";
 import {WritingStyle} from "../../../_models/preferences/writing-style";
@@ -164,7 +165,7 @@ const KEYBIND_TARGETS = [
   templateUrl: './book-reader.component.html',
   styleUrls: ['./book-reader.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, NgStyle, NgClass, NgbTooltip,
+  imports: [NgTemplateOutlet, NgStyle, NgClass, NgbTooltip, BookNarratorComponent,
     BookLineOverlayComponent, TranslocoDirective, ColumnLayoutClassPipe,
     WritingStyleClassPipe, ReadTimeLeftPipe, PercentPipe, NgxSliderModule,
     DrawingOverlayComponent],
@@ -490,6 +491,8 @@ export class BookReaderComponent implements OnInit, AfterViewInit, OnDestroy {
    * book-content class
    */
   readonly bookContentElemRef = viewChild.required<ElementRef<HTMLDivElement>>('readingHtml');
+  readonly narrator = viewChild(BookNarratorComponent);
+  protected readonly BookPageLayoutMode = BookPageLayoutMode;
   readonly readingContainer = viewChild.required('readingHtml', { read: ViewContainerRef });
 
   readonly readingSectionElemRef = viewChild.required<ElementRef<HTMLDivElement>>('readingSection');
@@ -2011,6 +2014,17 @@ export class BookReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 
     if (oldPageNum === newPageNum) { return; }
 
+    this.loadPage();
+  }
+
+  /** Read aloud reached the end of this section: open the next one (or the next chapter). */
+  narrationNextSection() {
+    this.pagingDirection = PAGING_DIRECTION.FORWARD;
+    if (this.pageNum() + 1 >= this.maxPages()) {
+      this.loadNextChapter();
+      return;
+    }
+    this.setPageNum(this.pageNum() + 1);
     this.loadPage();
   }
 

@@ -1,0 +1,42 @@
+:host { display: contents; }
+
+/* The sentence being read. Global on purpose: the chapter HTML is not inside this component. */
+::ng-deep ::highlight(narration) {
+  background-color: color-mix(in srgb, var(--read-yellow, #F2E200) 38%, transparent);
+  color: inherit;
+}
+
+.nr-bar {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 4.25rem);
+  z-index: 1040; width: min(26rem, calc(100vw - 2rem));
+  background: var(--br-actionbar-bg-color, var(--read-card, #fff)); color: var(--br-actionbar-button-text-color, inherit);
+  border: 1px solid rgba(128, 128, 128, .3); border-radius: var(--r2, 12px);
+  box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, .18);
+  padding: 0.375rem;
+}
+.nr-controls { display: flex; align-items: center; justify-content: space-between; gap: 0.25rem; }
+.nr-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 2.75rem; height: 2.75rem; padding: 0 0.5rem;
+  background: none; border: 0; border-radius: var(--r1, 8px); color: inherit; font-size: 1rem;
+  &:hover:not(:disabled) { background: rgba(128, 128, 128, .16); }
+  &:disabled { opacity: .35; }
+}
+.nr-play {
+  min-width: 3.25rem; height: 3.25rem; border-radius: 50%; font-size: 1.125rem;
+  background: var(--read-yellow, #F2E200); color: var(--read-ink, #0A0A0A);
+  &:hover:not(:disabled) { background: var(--read-yellow, #F2E200); filter: brightness(1.06); }
+}
+.nr-speed { font-family: var(--read-mono, monospace); font-size: 0.8125rem; font-weight: 600; }
+.nr-notice { font-size: 0.8125rem; padding: 0.375rem 0.5rem 0.25rem; opacity: .85; }
+.nr-settings { border-top: 1px solid rgba(128, 128, 128, .25); margin-top: 0.375rem; padding: 0.5rem 0.25rem 0.25rem; }
+.nr-label { font-family: var(--read-mono, monospace); font-size: 0.6875rem; letter-spacing: .06em; text-transform: uppercase; opacity: .6; margin: 0.25rem 0.25rem 0.375rem; }
+.nr-chips { display: flex; flex-wrap: wrap; gap: 0.375rem; margin-bottom: 0.5rem; }
+.nr-chip {
+  min-height: 2.25rem; padding: 0 0.75rem; border-radius: 999px;
+  border: 1px solid rgba(128, 128, 128, .35); background: none; color: inherit; font-size: 0.8125rem;
+  &.on { background: var(--read-yellow, #F2E200); border-color: var(--read-yellow, #F2E200); color: var(--read-ink, #0A0A0A); }
+  &:hover:not(.on) { background: rgba(128, 128, 128, .14); }
+}
+.nr-accent { font-family: var(--read-mono, monospace); font-size: 0.625rem; opacity: .65; margin-left: 0.25rem; }
