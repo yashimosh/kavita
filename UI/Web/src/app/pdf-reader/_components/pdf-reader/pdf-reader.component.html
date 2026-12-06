@@ -50,6 +50,8 @@
         (findbarVisibleChange)="updateSearchOpen($event)"
        />
 
+      <app-book-narrator [pdfPage]="narratePage" [startPage]="currentPage" [pageCount]="maxPages" [bookTitle]="bookTitle" />
+
       @if (scrollMode === ScrollModeType.page && !isLoading) {
         @if (!isSearchOpen) {
           <div class="left" (click)="prevPage()"></div>
@@ -75,6 +77,12 @@
               <button [ngbTooltip]="t('toggle-incognito')" (click)="turnOffIncognito()" class="btn-icon mt-0 mb-0 pt-1 pb-0 toolbarButton">
                 <i class="toolbar-icon fa fa-glasses" [ngStyle]="{color: fontColor}" aria-hidden="true"></i>
                 <span class="visually-hidden">{{t('incognito-mode')}}</span>
+              </button>
+            }
+
+            @if (narrator()?.available()) {
+              <button class="btn-icon mt-0 mb-0 pt-1 pb-0 toolbarButton" (click)="narrator()?.start()" ngbTooltip="Read aloud" aria-label="Read aloud">
+                <i class="toolbar-icon fa-solid fa-headphones" [ngStyle]="{color: fontColor}" aria-hidden="true"></i>
               </button>
             }
 

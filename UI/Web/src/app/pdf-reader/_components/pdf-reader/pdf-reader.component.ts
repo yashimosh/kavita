@@ -15,6 +15,7 @@ import {
 import {ActivatedRoute, Router} from '@angular/router';
 import {
   NgxExtendedPdfViewerModule,
+  NgxExtendedPdfViewerService,
   PageViewModeType,
   pdfDefaultOptions,
   ProgressBarEvent,
@@ -45,6 +46,7 @@ import {CHAPTER_ID_DOESNT_EXIST, ReaderService} from "../../../_services/reader.
 import {UtilityService} from "../../../shared/_services/utility.service";
 import {Chapter} from "../../../_models/chapter";
 import {User} from "../../../_models/user/user";
+import {BookNarratorComponent} from "../../../book-reader/_components/book-narrator/book-narrator.component";
 
 const KEYBIND_TARGETS = [
   {keyBindTarget: KeyBindTarget.OpenHelp},
@@ -59,7 +61,7 @@ const KEYBIND_TARGETS = [
   styleUrls: ['./pdf-reader.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [NgStyle, NgxExtendedPdfViewerModule, NgbTooltip, TranslocoDirective,
-    PdfScrollModeTypePipe, PdfSpreadTypePipe]
+    PdfScrollModeTypePipe, PdfSpreadTypePipe, BookNarratorComponent]
 })
 export class PdfReaderComponent implements OnInit, OnDestroy {
 
@@ -77,11 +79,13 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
   public readonly destroyRef = inject(DestroyRef);
   public readonly document = inject(DOCUMENT);
   private readonly keyBindService = inject(KeyBindService);
+  private readonly pdfViewerService = inject(NgxExtendedPdfViewerService);
   protected readonly breakpointService = inject(BreakpointService);
 
   protected readonly ScrollModeType = ScrollModeType;
 
   readonly container = viewChild.required<ElementRef>('container');
+  readonly narrator = viewChild(BookNarratorComponent);
 
   libraryId!: number;
   seriesId!: number;
@@ -452,6 +456,41 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
     if (this.currentPage > this.maxPages) this.currentPage = this.maxPages;
     this.cdRef.markForCheck();
   }
+
+  /**
+   * Read aloud: bring page n on screen (if it isn't) and give back its text layer once pdf.js has drawn it.
+   * null = the page has no text (a scanned image) or did not draw within ~12 s.
+   */
+  narratePage = async (n: number): Promise<HTMLElement | null> => {
+    // Ask pdf.js for the page's text first: a page with no letters (a scan, a picture, just a page number) is skipped
+    // without scrolling to it or waiting for it to draw.
+    try {
+      const text = await this.pdfViewerService.getPageAsText(n);
+      if (!/\p{L}/u.test(text ?? '')) return null;
+    } catch { /* fall back to waiting for the text layer */ }
+    const pageEl = () => this.document.querySelector<HTMLElement>(`#viewerContainer .page[data-page-number="${n}"]`);
+    const onScreen = (el: HTMLElement | null) => {
+      if (!el) return false;
+      const r = el.getBoundingClientRect();
+      return r.bottom > 80 && r.top < window.innerHeight - 80;
+    };
+    if (!onScreen(pageEl())) {
+      this.currentPage = n;
+      this.cdRef.markForCheck();
+    }
+    const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+    let drawnFor = 0;
+    for (let i = 0; i < 80; i++) {
+      const p = pageEl();
+      if (p?.getAttribute('data-loaded') === 'true') {
+        const layer = p.querySelector<HTMLElement>('.textLayer');
+        if (layer?.querySelector('span')) return layer;
+        if (++drawnFor > 20) return null; // drawn for ~3 s and still no text: nothing to read on this page
+      }
+      await wait(150);
+    }
+    return null;
+  };
 
 
   protected readonly Breakpoint = Breakpoint;
