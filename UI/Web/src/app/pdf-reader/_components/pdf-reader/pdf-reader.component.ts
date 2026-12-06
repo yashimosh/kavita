@@ -161,6 +161,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
         (e) => {
           switch (e.target) {
             case KeyBindTarget.Escape:
+              if (this.inPresentation()) break;
               this.closeReader();
               break;
             case KeyBindTarget.FirstPage:
@@ -206,11 +207,13 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
     this.navService.showNavBar();
     this.navService.showSideNav();
     this.readerService.disableWakeLock();
+    this.document.removeEventListener('fullscreenchange', this.onFullscreenChange);
 
     window.removeEventListener('keydown', this.downloadHandler, { capture: true });
   }
 
   ngOnInit(): void {
+    this.document.addEventListener('fullscreenchange', this.onFullscreenChange);
     const libraryId = this.route.snapshot.paramMap.get('libraryId');
     const seriesId = this.route.snapshot.paramMap.get('seriesId');
     const chapterId = this.route.snapshot.paramMap.get('chapterId');
@@ -424,6 +427,25 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
 
   openShortcutModal() {
      this.readerService.openShortcutModal(KEYBIND_TARGETS);
+  }
+
+  /** Presentation mode or full screen is on, or was just left with this same Escape press */
+  private inPresentation() {
+    if (this.document.fullscreenElement) return true;
+    if (this.document.querySelector('#viewerContainer.pdfPresentationMode, .pdfPresentationMode')) return true;
+    return Date.now() - this.leftFullscreenAt < 600;
+  }
+  private leftFullscreenAt = 0;
+  private readonly onFullscreenChange = () => {
+    if (!this.document.fullscreenElement) this.leftFullscreenAt = Date.now();
+  };
+
+  /** The PDF could not be opened (damaged file): say so instead of loading forever */
+  loadFailed = false;
+  onLoadFailed() {
+    this.loadFailed = true;
+    this.isLoading = false;
+    this.cdRef.markForCheck();
   }
 
   updateLoading(state: boolean) {

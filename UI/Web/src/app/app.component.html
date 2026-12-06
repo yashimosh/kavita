@@ -24,7 +24,7 @@
         }
       }
 
-      <div [ngClass]="{'g-0': !sideNavVisible}">
+      <div [ngClass]="{'g-0': !sideNavVisible, 'read-scroll': !sideNavVisible && navService.navbarVisibleSignal()}">
         <a id="content"></a>
         @if (sideNavVisible) {
           <div>

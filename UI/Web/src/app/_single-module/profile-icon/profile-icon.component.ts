@@ -15,6 +15,20 @@ import {EVENTS, MessageHubService} from "../../_services/message-hub.service";
 import {CoverUpdateEvent} from "../../_models/events/cover-update-event";
 import {takeUntilDestroyed} from "@angular/core/rxjs-interop";
 
+/**
+ * Users found to have no profile picture this session. Without it every page asked for the picture again and the
+ * browser logged a 404 each time. Kept in sessionStorage so a reload does not ask again; cleared on a cover update.
+ */
+const NO_COVER_KEY = 'read.noUserCover';
+function noCoverIds(): Set<number> {
+  try { return new Set(JSON.parse(sessionStorage.getItem(NO_COVER_KEY) || '[]')); } catch { return new Set(); }
+}
+function setNoCover(userId: number, none: boolean) {
+  const ids = noCoverIds();
+  if (none) ids.add(userId); else ids.delete(userId);
+  try { sessionStorage.setItem(NO_COVER_KEY, JSON.stringify([...ids])); } catch { /* private mode */ }
+}
+
 @Component({
   selector: 'app-profile-icon',
   imports: [
@@ -43,6 +57,7 @@ export class ProfileIconComponent implements OnInit {
   currentImageUrl!: Signal<string>;
 
   ngOnInit() {
+    if (noCoverIds().has(this.userId())) this.noImage.set(true);
     this.currentImageUrl = computed(() => {
       const userId = this.userId();
       const seed = this.randomSeed();
@@ -67,6 +82,7 @@ export class ProfileIconComponent implements OnInit {
             id = id.split('&')[0];
           }
           if (id === (updateEvent.id + '')) {
+            setNoCover(this.userId(), false);
             this.noImage.set(false);
             this.randomSeed.update(v => v + 1);
           }
@@ -76,6 +92,7 @@ export class ProfileIconComponent implements OnInit {
   }
 
   handleErrorLoad() {
+    setNoCover(this.userId(), true);
     this.noImage.set(true);
   }
 

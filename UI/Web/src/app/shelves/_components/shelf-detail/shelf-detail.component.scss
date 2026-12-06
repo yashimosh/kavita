@@ -61,8 +61,8 @@
 .books {
   list-style: none; padding: 0; margin: 0;
   display: grid; gap: 1.25rem 0.75rem;
-  grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
-  @media (min-width: 768px) { grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); }
+  grid-template-columns: repeat(auto-fill, minmax(min(7rem, 100%), 1fr));
+  @media (min-width: 768px) { grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr)); }
   li { display: flex; flex-direction: column; min-width: 0; }
 }
 .book {
@@ -78,7 +78,7 @@
   background: rgba(10, 10, 10, .8); color: #fff; font-family: var(--read-mono); font-size: 0.625rem; display: flex; align-items: center;
   &.done { background: var(--read-fg); color: var(--read-bg); }
 }
-.name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 0.8125rem; line-height: 1.3; margin-top: 0.5rem; }
+.name { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 0.8125rem; line-height: 1.3; margin-top: 0.5rem; }
 .editing .cover { opacity: .6; }
 .remove {
   margin-top: 0.5rem; height: 2.25rem; border: 1px solid var(--read-line); background: var(--read-card);

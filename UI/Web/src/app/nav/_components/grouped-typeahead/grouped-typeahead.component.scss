@@ -187,3 +187,6 @@ ul ul {
     width: 100vw;
     height: 100vh;
 }
+
+/* read.: the input itself has no outline, so show focus on its box when reached by keyboard */
+.typeahead-input:has(input:focus-visible) { outline: 2px solid var(--read-fg, currentColor); outline-offset: 2px; }

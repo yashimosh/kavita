@@ -91,6 +91,8 @@
             <span class="item-value">{{ item.value | compactNumber }}</span>
           }
         </li>
+      } @empty {
+        <li class="stat-list-empty">Nothing yet</li>
       }
     </ul>
   </div>

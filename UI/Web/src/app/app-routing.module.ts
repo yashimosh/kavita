@@ -165,5 +165,6 @@ export const routes: Routes = [
     loadChildren: () => import('./_routes/registration.router.module').then(m => m.routes)
   },
   { path: 'libraries', pathMatch: 'full', redirectTo: 'home' },
-  { path: '**', redirectTo: 'home' }
+  // read.: an address that does not exist gets a plain not-found page, not a silent jump to Home
+  { path: '**', loadComponent: () => import('./read-not-found/read-not-found.component').then(m => m.ReadNotFoundComponent) }
 ];
