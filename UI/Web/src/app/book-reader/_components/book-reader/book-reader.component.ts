@@ -2241,11 +2241,16 @@ export class BookReaderComponent implements OnInit, AfterViewInit, OnDestroy {
     return [currentVirtualPage, totalVirtualPages, pageSize];
   }
 
+  /** read.: a right-to-left book in a page layout: its columns run right to left (see .rtl-flow) */
+  rtlFlow = computed(() => this.readingDirection() === ReadingDirection.RightToLeft
+    && this.layoutMode() !== BookPageLayoutMode.Default && this.writingStyle() === WritingStyle.Horizontal);
+
   private getScrollOffsetAndTotalScroll() {
     const { nativeElement: bookContent } = this.bookContentElemRef();
+    // scrollLeft is negative when the columns run right to left; the distance read is the same
     const scrollOffset = this.writingStyle() === WritingStyle.Vertical
         ? bookContent.scrollTop
-        : bookContent.scrollLeft;
+        : Math.abs(bookContent.scrollLeft);
     const totalScroll = this.writingStyle() === WritingStyle.Vertical
         ? bookContent.scrollHeight
         : bookContent.scrollWidth;
@@ -2392,8 +2397,9 @@ export class BookReaderComponent implements OnInit, AfterViewInit, OnDestroy {
     // Within the same column, prefer elements higher up
 
     // Determine which column each element is in
-    const aColumn = aRect.left < viewportWidth / 2 ? 0 : 1; // 0 = left, 1 = right
-    const bColumn = bRect.left < viewportWidth / 2 ? 0 : 1;
+    const rtl = this.rtlFlow(); // right-to-left books read the right column first
+    const aColumn = (aRect.left < viewportWidth / 2) !== rtl ? 0 : 1; // 0 = first column on screen
+    const bColumn = (bRect.left < viewportWidth / 2) !== rtl ? 0 : 1;
 
     // If elements are in different columns, prefer left column
     if (aColumn !== bColumn) {
@@ -2405,8 +2411,8 @@ export class BookReaderComponent implements OnInit, AfterViewInit, OnDestroy {
       return aRect.top - bRect.top;
     }
 
-    // If roughly at the same vertical level, prefer left-most
-    return aRect.left - bRect.left;
+    // If roughly at the same vertical level, prefer the one nearer the line start
+    return rtl ? bRect.right - aRect.right : aRect.left - bRect.left;
   }
 
   /**
@@ -2418,8 +2424,8 @@ export class BookReaderComponent implements OnInit, AfterViewInit, OnDestroy {
       return aRect.top - bRect.top;
     }
 
-    // Secondary sort: horizontal position (left to right)
-    return aRect.left - bRect.left;
+    // Secondary sort: horizontal position, from where lines start
+    return this.rtlFlow() ? bRect.right - aRect.right : aRect.left - bRect.left;
   }
 
   /**
@@ -3203,9 +3209,12 @@ export class BookReaderComponent implements OnInit, AfterViewInit, OnDestroy {
       return true;
     }
 
-    // First element in the top, overflow to the left
+    // First element in the top, overflowing from the previous column (on the left; on the right in right-to-left books)
     const isCloseByTop = Math.abs(rect.top - container.top) <= 0.05 * container.height;
     if (isCloseByTop && rect.left < container.left && rect.right < container.right && rect.right > container.left) {
+      return true;
+    }
+    if (isCloseByTop && this.rtlFlow() && rect.right > container.right && rect.left > container.left && rect.left < container.right) {
       return true;
     }
 
