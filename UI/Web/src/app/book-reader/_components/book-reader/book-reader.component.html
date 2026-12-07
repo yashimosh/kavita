@@ -135,7 +135,7 @@
       @let bookPages = visibleBookPages();
       @let total = totalBookPages();
       <!-- Progress through the whole book; tap anywhere on it to jump there. Marks = chapter starts. -->
-      <div class="rd-scrub" role="slider" tabindex="0" [attr.aria-valuemin]="1" [attr.aria-valuemax]="total" [attr.aria-valuenow]="bookPages[0]"
+      <div class="rd-scrub" [class.is-rtl]="!isLeftToRight" role="slider" tabindex="0" [attr.aria-valuemin]="1" [attr.aria-valuemax]="total" [attr.aria-valuenow]="bookPages[0]"
            aria-label="Position in book" (click)="jumpToFraction($event)">
         <div class="book-progress-line" aria-hidden="true"><div class="book-progress-line-fill" [style.width.%]="bookProgress() * 100"></div></div>
         @for (mark of chapterMarks(); track $index) {
