@@ -1282,10 +1282,36 @@ export class BookReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 }
 
   /** read.: tap on the progress line jumps to that place in the book */
+  /**
+   * read.: Sorani (and other Arabic-script) books turn pages right to left. The first pages with enough text decide;
+   * the book's own language code counts too. A direction the reader picked for this book is kept.
+   */
+  private directionDecided = false;
+  private directionLooks = 0;
+  private autoDirection(html: string) {
+    if (this.directionDecided) return;
+    if (this.readerSettingsService.directionChosen()) { this.directionDecided = true; return; }
+    const lang = (this.chapter?.language || '').toLowerCase();
+    let rtl: boolean | null = /^(ckb|fa|ar|ur|ps|sdh|ku-arab|ku-iq|ku-ir|he|yi)\b/.test(lang) ? true : null;
+    if (rtl === null) {
+      const text = new DOMParser().parseFromString(html, 'text/html').body.textContent ?? '';
+      const arabic = (text.match(/[\p{Script=Arabic}\p{Script=Hebrew}]/gu) ?? []).length;
+      const latin = (text.match(/\p{Script=Latin}/gu) ?? []).length;
+      if (arabic + latin >= 200) rtl = arabic > latin;
+      else if (++this.directionLooks >= 6) rtl = false; // six short pages in a row: leave the book as it is
+    }
+    if (rtl === null) return;
+    this.directionDecided = true;
+    if (rtl && this.readingDirection() !== ReadingDirection.RightToLeft) {
+      this.readerSettingsService.updateReadingDirection(ReadingDirection.RightToLeft);
+    }
+  }
+
   jumpToFraction(e: MouseEvent) {
     const el = e.currentTarget as HTMLElement;
     const rect = el.getBoundingClientRect();
-    const fraction = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    let fraction = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    if (this.readingDirection() === ReadingDirection.RightToLeft) fraction = 1 - fraction; // the bar is mirrored
     const page = Math.min(this.totalBookPages(), Math.max(1, Math.round(fraction * this.totalBookPages())));
     this.goToBookPage(page);
   }
@@ -1600,6 +1626,7 @@ export class BookReaderComponent implements OnInit, AfterViewInit, OnDestroy {
     this.cdRef.markForCheck();
 
     this.bookService.getBookPage(this.chapterId, this.pageNum()).subscribe(content => {
+      this.autoDirection(content);
       this.isSingleImagePage = this.checkSingleImagePage(content); // This needs be performed before we set this.page to avoid image jumping
       this.updateSingleImagePageStyles();
 
