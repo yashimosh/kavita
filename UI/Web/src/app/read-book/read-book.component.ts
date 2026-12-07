@@ -64,6 +64,8 @@ export class ReadBookComponent implements OnInit {
     const raw = this.meta()?.summary || '';
     return raw.replace(/\*\*/g, '');  // imports often wrap whole paragraphs in ** marks
   });
+  /** read.: only long descriptions get clamped with a More link (a two-word description had a useless More) */
+  readonly summaryIsLong = computed(() => this.summary().replace(/<[^>]+>/g, '').trim().length > 260);
   readonly shelfLabel = computed(() => {
     const n = this.onShelves().size;
     return n === 0 ? 'Add to shelf' : n === 1 ? 'On 1 shelf' : `On ${n} shelves`;

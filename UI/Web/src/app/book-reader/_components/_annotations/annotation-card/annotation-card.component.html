@@ -43,7 +43,7 @@
 
         @if(showPageLink()) {
           <!-- Page numbers are incremented by 1 in the UI -->
-          <span class="badge bg-secondary clickable" (click)="loadAnnotation()">{{t('page-num', {page: annotation().pageNumber + 1})}}</span>
+          <span class="badge bg-secondary clickable" (click)="loadAnnotation()">{{t('page-num', {page: bookPage(annotation().pageNumber)})}}</span>
         }
 
 

@@ -60,8 +60,10 @@
       </div>
 
       @if (summary()) {
-        <div class="text" [class.clamped]="!showAllText()" [innerHTML]="summary()"></div>
-        <button type="button" class="link" (click)="showAllText.set(!showAllText())">{{ showAllText() ? 'Less' : 'More' }}</button>
+        <div class="text" [class.clamped]="!showAllText() && summaryIsLong()" [innerHTML]="summary()"></div>
+        @if (summaryIsLong()) {
+          <button type="button" class="link" (click)="showAllText.set(!showAllText())">{{ showAllText() ? 'Less' : 'More' }}</button>
+        }
       }
 
       @if (toc().length > 0) {

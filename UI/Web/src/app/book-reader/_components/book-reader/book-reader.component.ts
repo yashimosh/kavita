@@ -669,6 +669,15 @@ export class BookReaderComponent implements OnInit, AfterViewInit, OnDestroy {
   });
 
   constructor() {
+    // read.: when a drawer (Aa, contents, highlights, bookmarks) closes, show the bars again so the reader is never
+    // left without controls (immersive mode used to keep them hidden until a tap in the middle of the page).
+    let drawerWasOpen = false;
+    effect(() => {
+      const open = this.epubMenuService.isDrawerOpen();
+      if (drawerWasOpen && !open) this.actionBarVisible.set(true);
+      drawerWasOpen = open;
+    });
+
     this.navService.hideNavBar();
     this.navService.hideSideNav();
     this.themeService.clearThemes();
@@ -2022,6 +2031,13 @@ export class BookReaderComponent implements OnInit, AfterViewInit, OnDestroy {
     this.loadPage();
   }
 
+  /** read.: "45 min", or hours once it is long ("600 min" was hard to read; Home shows hours too) */
+  timeLeft(minutes: number): string {
+    if (minutes < 90) return `${minutes} min`;
+    const h = minutes / 60;
+    return `${h < 10 ? Math.round(h * 2) / 2 : Math.round(h)} h`;
+  }
+
   /** Read aloud reached the end of this section: open the next one (or the next chapter). */
   narrationNextSection() {
     this.pagingDirection = PAGING_DIRECTION.FORWARD;
@@ -2669,9 +2685,6 @@ export class BookReaderComponent implements OnInit, AfterViewInit, OnDestroy {
       this.epubMenuService.openSettingsDrawer(this.chapterId, this.seriesId, this.libraryId, this.readingProfile, this.readerSettingsService);
     }
 
-    if (this.immersiveMode()) { // NOTE: Shouldn't this check if drawer is open?
-      this.actionBarVisible.set(false);
-    }
     this.cdRef.markForCheck();
   }
 

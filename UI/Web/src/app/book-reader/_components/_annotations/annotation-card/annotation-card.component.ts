@@ -28,6 +28,7 @@ import {AnnotationUpdateEvent} from "../../../../_models/events/annotation-updat
 import {AnnotationLikesComponent} from "../annotation-likes/annotation-likes.component";
 import {ProfileIconComponent} from "../../../../_single-module/profile-icon/profile-icon.component";
 import {UtcToLocalTimePipe} from "../../../../_pipes/utc-to-local-time.pipe";
+import {BookService} from "../../../_services/book.service";
 
 @Component({
   selector: 'app-annotation-card',
@@ -48,6 +49,10 @@ import {UtcToLocalTimePipe} from "../../../../_pipes/utc-to-local-time.pipe";
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class AnnotationCardComponent {
+  private readonly bookService = inject(BookService);
+  /** read.: book page (as shown in the reader's bar) for the annotation's section; Kavita stores the section number */
+  protected bookPage(section: number) { return this.bookService.sectionFirstPages()[section] ?? section + 1; }
+
 
   protected readonly colorscapeService = inject(ColorscapeService);
   private readonly confirmService = inject(ConfirmService);

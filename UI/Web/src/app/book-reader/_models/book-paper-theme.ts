@@ -96,6 +96,7 @@ export const BookPaperTheme = `
   /* Reading Bar */
   --br-actionbar-button-hover-border-color: #6c757d;
   --br-actionbar-bg-color: #F1E4D5;
+  --br-actionbar-button-text-color: #3b2f24; /* read.: dark brown icons and labels on the paper bar */
 
   /* Drawer */
   --drawer-pagination-horizontal-rule: inset 0 -1px 0 rgb(0 0 0 / 13%);
