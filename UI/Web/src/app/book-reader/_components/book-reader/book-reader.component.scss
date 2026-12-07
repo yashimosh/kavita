@@ -180,6 +180,9 @@ $action-bar-height: 2.375rem;
   }
 }
 
+// read.: right-to-left books in the page layouts: the columns run right to left, so the first page of a spread is on
+// the right. Paragraphs keep their own direction (unicode-bidi: plaintext below). scrollLeft runs 0 -> negative here.
+.book-content.rtl-flow { direction: rtl; }
 .book-content {
   position: relative;
   margin: 0 0;

@@ -121,6 +121,9 @@ export class ScrollService {
 
   scrollToX(position: number, element: HTMLElement, behavior: 'auto' | 'smooth' = 'auto',
             onComplete?: () => void, options?: ScrollEndOptions) {
+    // read.: in a right-to-left box (horizontal writing) scrollLeft runs from 0 down to negative; callers give the distance
+    const style = getComputedStyle(element);
+    if (style.direction === 'rtl' && style.writingMode === 'horizontal-tb') position = -Math.abs(position);
     element.scrollTo({
       left: position,
       behavior: behavior

@@ -279,10 +279,6 @@ export class EpubReaderSettingsService {
     this._writingStyle.set(profile.bookReaderWritingStyle);
     this._clickToPaginate.set(profile.bookReaderTapToPaginate);
     this._layoutMode.set(profile.bookReaderLayoutMode);
-    // read.: two-page spreads run left to right only; a right-to-left book shows one page
-    if (profile.bookReaderReadingDirection === ReadingDirection.RightToLeft && profile.bookReaderLayoutMode === BookPageLayoutMode.Column2) {
-      this._layoutMode.set(BookPageLayoutMode.Column1);
-    }
     this._immersiveMode.set(profile.bookReaderImmersiveMode);
 
     // Set up page styles
@@ -325,7 +321,6 @@ export class EpubReaderSettingsService {
       ? ReadingDirection.RightToLeft
       : ReadingDirection.LeftToRight;
 
-    this.onePageForRtl(newDirection);
     this._readingDirection.set(newDirection);
     this.settingsForm.get('bookReaderReadingDirection')!.setValue(newDirection);
   }
@@ -390,15 +385,7 @@ export class EpubReaderSettingsService {
     try { return localStorage.getItem('read.dir.chosen.' + id) === '1'; } catch { return false; }
   }
 
-  /** read.: the reader's columns flow left to right, so a two-page spread would put a right-to-left book's pages in the wrong order */
-  private onePageForRtl(direction: ReadingDirection) {
-    if (direction === ReadingDirection.RightToLeft && this._layoutMode() === BookPageLayoutMode.Column2) {
-      this.updateLayoutMode(BookPageLayoutMode.Column1);
-    }
-  }
-
   updateReadingDirection(value: ReadingDirection): void {
-    this.onePageForRtl(value);
     this._readingDirection.set(value);
     this.settingsForm.get('bookReaderReadingDirection')?.setValue(value);
   }
