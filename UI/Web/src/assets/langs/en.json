@@ -214,7 +214,7 @@
     "want-to-read": {
         "title": "Want To Read",
         "series-count": "{{common.series-count}}",
-        "no-items": "There are no items. Try adding a series.",
+        "no-items": "Nothing here yet. Books you mark as want to read show up here.",
         "no-items-filtered": "No items match your current filter."
     },
 
@@ -2966,7 +2966,7 @@
     },
 
     "collection-detail": {
-        "no-data": "There are no items. Try adding a series.",
+        "no-data": "This collection is empty.",
         "no-data-filtered": "No items match your current filter.",
         "sync-progress": "Series Collected: {{title}}",
         "last-sync": "Last Sync: {{date}}",
@@ -3351,7 +3351,7 @@
         "create-new-tooltip": "{{reader-settings.create-new-tooltip}}",
         "incognito-alt": "Incognito mode is on. Toggle to turn off.",
         "incognito-title": "Incognito Mode:",
-        "shortcuts-menu-alt": "Keyboard Shortcuts Modal",
+        "shortcuts-menu-alt": "Keyboard shortcuts",
         "prev-page-tooltip": "Previous Page",
         "next-page-tooltip": "Next Page",
         "prev-chapter-tooltip": "Prev Chapter/Volume",
@@ -3780,7 +3780,7 @@
         "last-read-label": "Last Read:",
         "time-reading-label": "Total Read Time:",
         "avg-reading-per-week-label": "Avg Per Week:",
-        "stats-title": "A look at {{username}}'s journey through {{libraryName}}",
+        "stats-title": "A look at {{username}}'s reading",
         "no-reviews": "No Reviews yet",
         "total-reads-badge": "{{reads}} Reads",
         "k+-badge": "K+ Subscriber"

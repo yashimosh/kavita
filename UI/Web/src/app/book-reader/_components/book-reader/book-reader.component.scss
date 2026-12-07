@@ -544,3 +544,7 @@ $pagination-opacity: 0;
 @media (max-width: 575px) {
   .rd-where { flex-direction: column; gap: 0; align-items: center; line-height: 1.35; }
 }
+
+/* read.: each paragraph takes its direction from its own first letter, so right-to-left text (Sorani) in a book that
+   does not mark it lines up on the right, last lines included. English is unaffected. */
+::ng-deep .book-content :is(p, li, h1, h2, h3, h4, h5, h6, blockquote, dd, dt, figcaption, td, th) { unicode-bidi: plaintext; }

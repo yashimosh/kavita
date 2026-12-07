@@ -1,8 +1,15 @@
 .overlay {
   background-color: var(--br-actionbar-bg-color);
-  color: var(--bs-body-bg);
+  color: var(--br-actionbar-button-text-color); /* read.: same colour as the reader's own bar icons */
   padding: 0.3125rem;
   border-radius: 0.25rem;
   z-index: 9999;
   width: 100vw;
 }
+
+/* read.: buttons and the bookmark field follow the bar's colour (Save was black on the black bar) */
+.overlay .btn { color: inherit; }
+.overlay .btn-outline-primary { color: inherit; border-color: currentColor; background: transparent; }
+.overlay .btn-outline-primary:hover { background: rgba(128, 128, 128, .25); }
+.overlay .form-control { background: transparent; color: inherit; border-color: rgba(128, 128, 128, .6); }
+.overlay .form-control::placeholder { color: inherit; opacity: .6; }

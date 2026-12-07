@@ -81,10 +81,10 @@
   letter-spacing: 0.0312rem;
   color: var(--body-text-color);
 
-  // Truncate long titles on small screens
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  // read.: titles wrap instead of being cut to "POPULAR DECAD..." in narrow cards
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
   min-width: 0;
 }
 
@@ -232,3 +232,6 @@
   color: var(--text-muted-color);
   font-variant-numeric: tabular-nums;
 }
+
+/* read.: an empty list says so instead of showing a blank panel */
+.stat-list-empty { list-style: none; padding: 1rem; color: var(--read-sub, var(--body-text-color)); font-size: 0.875rem; }

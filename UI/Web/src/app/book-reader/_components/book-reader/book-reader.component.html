@@ -60,6 +60,7 @@
                        [canGoNext]="!isNextDisabled()"
                        [loading]="isLoading()"
                        [bookTitle]="bookTitle()"
+                       [bookLang]="chapter?.language || ''"
                        (nextPage)="nextPage()"
                        (nextSection)="narrationNextSection()" />
 
@@ -160,9 +161,9 @@
                 {{t('page-range-label', {from: bookPages[0], to: bookPages[1]})}}
               } {{t('of-pages-label', {total: total})}}</a>
             @if (minutesToChapterEnd(); as m) {
-              <span class="rd-left-time">{{ m }} min left in chapter</span>
+              <span class="rd-left-time">{{ timeLeft(m) }} left in chapter</span>
             } @else if (minutesToBookEnd() > 0) {
-              <span class="rd-left-time">{{ minutesToBookEnd() }} min left in book</span>
+              <span class="rd-left-time">{{ timeLeft(minutesToBookEnd()) }} left in book</span>
             } @else {
               <span class="rd-left-time">End of book</span>
             }

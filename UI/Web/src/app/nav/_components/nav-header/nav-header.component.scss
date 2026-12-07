@@ -173,6 +173,8 @@
   }
 }
 .navbar-nav .nav-item.search { max-width: 26rem; }
+/* read.: between phone and desktop widths the links now show too, so the search box gives up some room */
+@media (min-width: 768px) and (max-width: 991.98px) { .navbar-nav .nav-item.search { max-width: 13rem; } }
 .read-now {
   align-items: center; gap: 0.625rem; height: 2.5rem; padding: 0 0.3125rem 0 0.875rem; margin-right: 0.75rem;
   background: var(--read-yellow); color: var(--read-ink); border: 0; border-radius: var(--r2);

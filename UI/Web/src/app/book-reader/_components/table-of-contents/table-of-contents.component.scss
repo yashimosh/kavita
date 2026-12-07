@@ -2,8 +2,8 @@
     cursor: pointer;
 
     &.active {
-        font-weight: bold;
-      color: var(--primary-color);
+      font-weight: bold;
+      color: var(--drawer-text-color, inherit);
     }
 }
 
@@ -12,9 +12,12 @@
 }
 
 // Page number next to a chapter
+// read.: title and page number side by side; a long title wraps beside its number instead of pushing it down a line
+li:has(> .toc-page) { display: flex; align-items: baseline; gap: 0.75rem; }
+li:has(> .toc-page) > a { flex: 1; min-width: 0; }
 .toc-page {
-  float: right;
-  margin-left: 0.75rem;
+  flex: none;
+  margin-left: auto;
   opacity: 0.6;
   font-variant-numeric: tabular-nums;
 }

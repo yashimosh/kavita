@@ -106,6 +106,7 @@ const MIN_SECTION_WORDS = 20;
  * Widest the text gets in the scroll and 1 column layouts, in px. Wider screens get wider margins instead of longer lines.
  */
 const MAX_TEXT_WIDTH = 760;
+const MAX_TEXT_WIDTH_NARROW = 1000;
 /**
  * Screens narrower than this (phones) use a part of the margin setting, so a margin that suits a desktop does not squeeze
  * the text on a phone.
@@ -668,6 +669,15 @@ export class BookReaderComponent implements OnInit, AfterViewInit, OnDestroy {
   });
 
   constructor() {
+    // read.: when a drawer (Aa, contents, highlights, bookmarks) closes, show the bars again so the reader is never
+    // left without controls (immersive mode used to keep them hidden until a tap in the middle of the page).
+    let drawerWasOpen = false;
+    effect(() => {
+      const open = this.epubMenuService.isDrawerOpen();
+      if (drawerWasOpen && !open) this.actionBarVisible.set(true);
+      drawerWasOpen = open;
+    });
+
     this.navService.hideNavBar();
     this.navService.hideSideNav();
     this.themeService.clearThemes();
@@ -830,6 +840,9 @@ export class BookReaderComponent implements OnInit, AfterViewInit, OnDestroy {
           case KeyBindTarget.Escape:
             const isHighlighting = window.getSelection()?.toString() != '';
             if (isHighlighting && this.isLineOverlayOpen()) return;
+            // read.: Escape closes an open drawer or menu first; only with nothing open does it close the book
+            if (this.epubMenuService.isDrawerOpen()) { this.epubMenuService.closeAll(); break; }
+            if (this.moreOpen()) { this.moreOpen.set(false); break; }
 
             this.closeReader();
             break;
@@ -907,14 +920,19 @@ export class BookReaderComponent implements OnInit, AfterViewInit, OnDestroy {
       .subscribe();
 
     // Swipe left or right to turn the page (column layouts; in the scroll layout a finger scrolls the text)
-    fromEvent<TouchEvent>(this.bookContainerElemRef().nativeElement, 'touchstart', {passive: true})
+    // On the whole reader, not the text box: the tap-to-turn zones lie over the page edges, where a thumb starts a swipe.
+    // Bars, drawers and the read-aloud panel are left out.
+    const readerEl = this.reader().nativeElement as HTMLElement;
+    fromEvent<TouchEvent>(readerEl, 'touchstart', {passive: true})
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(event => {
-        this.touchStart = event.touches.length === 1
+        const target = event.target as Element | null;
+        const onControl = !!target?.closest?.('.fixed-top, .bottom-bar, .reader-header, .offcanvas, app-book-narrator, button, a, input, select, textarea');
+        this.touchStart = event.touches.length === 1 && !onControl
           ? {x: event.touches[0].clientX, y: event.touches[0].clientY, time: Date.now()}
           : null;
       });
-    fromEvent<TouchEvent>(this.bookContainerElemRef().nativeElement, 'touchend', {passive: true})
+    fromEvent<TouchEvent>(readerEl, 'touchend', {passive: true})
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(event => this.handleSwipe(event));
 
@@ -1973,6 +1991,7 @@ export class BookReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 
     this.pagingDirection = PAGING_DIRECTION.BACKWARDS;
     const isColumnLayout = this.layoutMode() !== BookPageLayoutMode.Default;
+    if (this.scrollOneScreen(-1)) return;
 
     // We need to handle virtual paging before we increment the actual page
     if (isColumnLayout) {
@@ -2017,6 +2036,13 @@ export class BookReaderComponent implements OnInit, AfterViewInit, OnDestroy {
     this.loadPage();
   }
 
+  /** read.: "45 min", or hours once it is long ("600 min" was hard to read; Home shows hours too) */
+  timeLeft(minutes: number): string {
+    if (minutes < 90) return `${minutes} min`;
+    const h = minutes / 60;
+    return `${h < 10 ? Math.round(h * 2) / 2 : Math.round(h)} h`;
+  }
+
   /** Read aloud reached the end of this section: open the next one (or the next chapter). */
   narrationNextSection() {
     this.pagingDirection = PAGING_DIRECTION.FORWARD;
@@ -2028,6 +2054,23 @@ export class BookReaderComponent implements OnInit, AfterViewInit, OnDestroy {
     this.loadPage();
   }
 
+  /**
+   * read.: in Scroll layout, Next / Prev (buttons, arrow keys, tap zones) move one screen, keeping a little of the
+   * last screen in view, and only open the next or previous section at its bottom or top. Kavita jumped straight to
+   * the next section, which skipped most of a long chapter while the bar said "Page N of M".
+   * Returns true when it scrolled (so the caller stops there).
+   */
+  private scrollOneScreen(direction: 1 | -1): boolean {
+    if (this.layoutMode() !== BookPageLayoutMode.Default || this.writingStyle() === WritingStyle.Vertical) return false;
+    const el = this.reader()?.nativeElement;
+    if (!el) return false;
+    const atEnd = direction > 0 ? el.scrollTop + el.clientHeight >= el.scrollHeight - 8 : el.scrollTop <= 8;
+    if (atEnd) return false;
+    const step = Math.max(200, el.clientHeight - 120); // 120px overlap, also clears the top and bottom bars
+    el.scrollBy({top: direction * step, behavior: 'smooth'});
+    return true;
+  }
+
   nextPage(event?: any) {
     if (event) {
       event.stopPropagation();
@@ -2035,7 +2078,7 @@ export class BookReaderComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     this.pagingDirection = PAGING_DIRECTION.FORWARD;
-
+    if (this.scrollOneScreen(1)) return;
 
     // We need to handle virtual paging before we increment the actual page
     if (this.layoutMode() !== BookPageLayoutMode.Default) {
@@ -2135,7 +2178,10 @@ export class BookReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 
     const margin = (vwValue * viewportWidth) / 100;
     if (this.layoutMode() === BookPageLayoutMode.Column2 || this.writingStyle() === WritingStyle.Vertical) return margin;
-    return Math.max(margin, (viewportWidth - MAX_TEXT_WIDTH) / 2);
+    // read.: the line-length cap follows the margin setting, so "Narrow" gives a wider column than "Medium" on a
+    // wide screen too (both used to hit the same 760px cap and looked identical)
+    const cap = vwValue <= 5 ? MAX_TEXT_WIDTH_NARROW : MAX_TEXT_WIDTH;
+    return Math.max(margin, (viewportWidth - cap) / 2);
   }
 
   /**
@@ -2544,7 +2590,10 @@ export class BookReaderComponent implements OnInit, AfterViewInit, OnDestroy {
           this.renderer.removeStyle(elem, item[0]);
           return;
         }
-        this.renderer.setStyle(elem, item[0], item[1], RendererStyleFlags2.Important);
+        // read.: a % line-height is inherited as a fixed px value, so big headings got body-text spacing and their lines
+        // overlapped (title pages). A plain number scales with each element's own font size.
+        const value = item[0] === 'line-height' && item[1].endsWith('%') ? String(parseFloat(item[1]) / 100) : item[1];
+        this.renderer.setStyle(elem, item[0], value, RendererStyleFlags2.Important);
       });
     }
 
@@ -2641,9 +2690,6 @@ export class BookReaderComponent implements OnInit, AfterViewInit, OnDestroy {
       this.epubMenuService.openSettingsDrawer(this.chapterId, this.seriesId, this.libraryId, this.readingProfile, this.readerSettingsService);
     }
 
-    if (this.immersiveMode()) { // NOTE: Shouldn't this check if drawer is open?
-      this.actionBarVisible.set(false);
-    }
     this.cdRef.markForCheck();
   }
 
@@ -2978,6 +3024,7 @@ export class BookReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 
       this.setPageNum(res.pageNumber);
       this.loadPage(res.part);
+      this.epubMenuService.closeAll(); // read.: the contents panel closes once a chapter is picked
     });
   }
 

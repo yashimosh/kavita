@@ -187,3 +187,10 @@ ul ul {
     width: 100vw;
     height: 100vh;
 }
+
+/* read.: the input itself has no outline, so show focus on its box when reached by keyboard */
+.typeahead-input:has(input:focus-visible) { outline: 2px solid var(--read-fg, currentColor); outline-offset: 2px; }
+
+/* read.: typed text was white on the white box in light mode (it took the old theme's text colour) */
+.typeahead-input input { color: var(--read-fg, var(--body-text-color)); }
+.typeahead-input.focused input { color: var(--read-fg, var(--body-text-color)); } /* the focused state forced white */

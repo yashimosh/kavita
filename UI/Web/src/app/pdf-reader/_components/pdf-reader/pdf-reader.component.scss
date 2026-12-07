@@ -108,3 +108,13 @@ $loading-bar-height: 1.5rem;
 }
 
 
+
+/* Damaged PDF: a plain message over the viewer instead of an endless spinner */
+.load-failed {
+  position: fixed; inset: 0; z-index: 1050; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 1rem; padding: 1.5rem; text-align: center; background: var(--read-bg, #0a0a0a); color: var(--read-fg, #fff);
+  p { margin: 0; font-size: 1rem; }
+}
+
+// read.: page position on phones, where the page box does not fit
+.rd-pdf-pages { display: inline-flex; align-items: center; height: 2.25rem; padding: 0 0.4rem; font-size: 0.8rem; font-variant-numeric: tabular-nums; white-space: nowrap; }

@@ -1,5 +1,13 @@
 @use '../theme/variables' as theme;
 
+/* read.: pages without the side nav scroll here (body itself is overflow:hidden) */
+.read-scroll {
+    height: calc(var(--vh) * 100 - var(--nav-offset));
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+}
+
 .content-wrapper {
     padding: 0 0 0 0.625rem;
     height: calc(var(--vh)* 100 - var(--nav-offset));

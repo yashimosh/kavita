@@ -102,6 +102,7 @@ public class TagRepository(DataContext context, IMapper mapper) : ITagRepository
             .WhereIf(userLibs.Count != allLibrariesCount,
                 tag => tag.Chapters.Any(cp => seriesIds.Contains(cp.Volume.SeriesId)) ||
                        tag.SeriesMetadatas.Any(sm => seriesIds.Contains(sm.SeriesId)))
+            .OrderBy(g => g.NormalizedTitle) // read.: case-insensitive A-Z
             .Select(g => new BrowseTagDto
             {
                 Id = g.Id,
@@ -116,8 +117,7 @@ public class TagRepository(DataContext context, IMapper mapper) : ITagRepository
                     .RestrictAgainstAgeRestriction(ageRating)
                     .Distinct()
                     .Count()
-            })
-            .OrderBy(g => g.Title);
+            });
 
         return await PagedList<BrowseTagDto>.CreateAsync(query, userParams.PageNumber, userParams.PageSize, ct);
     }

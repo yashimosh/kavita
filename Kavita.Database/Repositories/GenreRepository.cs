@@ -156,6 +156,7 @@ public class GenreRepository(DataContext context, IMapper mapper) : IGenreReposi
             .WhereIf(allLibrariesCount != userLibs.Count,
                 genre => genre.Chapters.Any(cp => seriesIds.Contains(cp.Volume.SeriesId)) ||
                          genre.SeriesMetadatas.Any(sm => seriesIds.Contains(sm.SeriesId)))
+            .OrderBy(g => g.NormalizedTitle) // read.: case-insensitive A-Z
             .Select(g => new BrowseGenreDto
             {
                 Id = g.Id,
@@ -170,8 +171,7 @@ public class GenreRepository(DataContext context, IMapper mapper) : IGenreReposi
                     .RestrictAgainstAgeRestriction(ageRating)
                     .Distinct()
                     .Count(),
-            })
-            .OrderBy(g => g.Title);
+            });
 
         return await PagedList<BrowseGenreDto>.CreateAsync(query, userParams.PageNumber, userParams.PageSize, ct);
     }

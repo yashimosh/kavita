@@ -14,9 +14,9 @@
         </div>
         <div class="subtitle content">
           @if (ptoc.chapterTitle) {
-            {{t('chapter-and-page-title', {chapterTitle: ptoc.chapterTitle, page: ptoc.pageNumber})}}
+            {{t('chapter-and-page-title', {chapterTitle: ptoc.chapterTitle, page: bookPage(ptoc.pageNumber)})}}
           } @else {
-            {{t('page-title', {page: ptoc.pageNumber})}}
+            {{t('page-title', {page: bookPage(ptoc.pageNumber)})}}
           }
         </div>
       </div>
