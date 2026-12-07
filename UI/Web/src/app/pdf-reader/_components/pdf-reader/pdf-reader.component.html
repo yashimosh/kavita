@@ -74,6 +74,9 @@
             <pdf-find-button [textLayer]='true' />
             <pdf-paging-area />
 
+            @if (!breakpointService.isTabletOrAbove()) {
+              <span class="rd-pdf-pages" [ngStyle]="{color: fontColor}" aria-live="polite">{{ currentPage }}/{{ maxPages }}</span>
+            }
             @if (breakpointService.isTabletOrAbove()) {
               <button class="btn-icon mt-0 mb-0 pt-1 pb-0 toolbarButton" [ngbTooltip]="bookTitle">
                 <i class="toolbar-icon fa-solid fa-info" [ngStyle]="{color: fontColor}" aria-hidden="true"></i>
@@ -140,10 +143,12 @@
               <span class="visually-hidden">{{scrollMode | pdfScrollModeType}}</span>
             </button>
 
+            @if (breakpointService.isTabletOrAbove()) { <!-- read.: no keyboard on phones -->
             <button class="btn btn-icon" [ngbTooltip]="t('shortcuts-menu-alt')" (click)="openShortcutModal()">
               <i class="fa-solid fa-clipboard-question" [ngStyle]="{color: fontColor}" aria-hidden="true"></i>
               <span class="visually-hidden">{{t('shortcuts-menu-alt')}}</span>
             </button>
+            }
 
             <button (click)="toggleSpreadMode()" class="btn-icon toolbarButton" [ngbTooltip]="spreadMode | pdfSpreadType" [disabled]="this.pageLayoutMode === 'book'">
 
@@ -167,9 +172,9 @@
 
 
             <!-- This is pretty experimental, so it might not work perfectly -->
-            <button (click)="toggleTheme()" class="btn-icon mt-0 mb-0 pt-1 pb-0 toolbarButton toolbar-btn-fix" [ngbTooltip]="theme === 'light' ? 'Switch to dark pages' : 'Switch to light pages'">
+            <button (click)="toggleTheme()" class="btn-icon mt-0 mb-0 pt-1 pb-0 toolbarButton toolbar-btn-fix" [ngbTooltip]="theme === 'light' ? 'Dark background' : 'Light background'">
               <i class="toolbar-icon fa-solid {{theme === 'light' ? 'fa-sun' : 'fa-moon'}}" [ngStyle]="{color: fontColor}" aria-hidden="true"></i>
-              <span class="visually-hidden">{{theme === 'light' ? 'Switch to dark pages' : 'Switch to light pages'}}</span>
+              <span class="visually-hidden">{{theme === 'light' ? 'Dark background' : 'Light background'}}</span>
             </button>
 
 

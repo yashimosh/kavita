@@ -60,6 +60,7 @@
                        [canGoNext]="!isNextDisabled()"
                        [loading]="isLoading()"
                        [bookTitle]="bookTitle()"
+                       [bookLang]="chapter?.language || ''"
                        (nextPage)="nextPage()"
                        (nextSection)="narrationNextSection()" />
 

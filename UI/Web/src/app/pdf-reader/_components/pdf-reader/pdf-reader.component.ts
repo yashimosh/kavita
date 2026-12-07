@@ -23,7 +23,7 @@ import {
 } from 'ngx-extended-pdf-viewer';
 import {ToastrService} from '@openng/ngx-toastr';
 import {take} from 'rxjs';
-import {NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
+import {NgbModal, NgbTooltip} from '@ng-bootstrap/ng-bootstrap';
 import {DOCUMENT, NgStyle} from '@angular/common';
 import {translate, TranslocoDirective} from "@jsverse/transloco";
 import {PdfLayoutMode} from "../../../_models/preferences/pdf-layout-mode";
@@ -79,6 +79,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
   public readonly destroyRef = inject(DestroyRef);
   public readonly document = inject(DOCUMENT);
   private readonly keyBindService = inject(KeyBindService);
+  private readonly modalService = inject(NgbModal);
   private readonly pdfViewerService = inject(NgxExtendedPdfViewerService);
   protected readonly breakpointService = inject(BreakpointService);
 
@@ -162,6 +163,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
           switch (e.target) {
             case KeyBindTarget.Escape:
               if (this.inPresentation()) break;
+              if (this.modalService.hasOpenModals()) { this.modalService.dismissAll(); break; } // Escape closes the open box (it may not have focus), not the book
               this.closeReader();
               break;
             case KeyBindTarget.FirstPage:
@@ -187,6 +189,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
         const prefs = this.accountService.userPreferences();
         if (prefs) {
           pdfDefaultOptions.disableAutoFetch = prefs.dataSaver;
+          (pdfDefaultOptions as any).disablePageLabels = true; // some PDFs label pages with file names ("001.jpg")
           this.cdRef.markForCheck();
         }
       });

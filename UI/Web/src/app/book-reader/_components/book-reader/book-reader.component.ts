@@ -920,14 +920,19 @@ export class BookReaderComponent implements OnInit, AfterViewInit, OnDestroy {
       .subscribe();
 
     // Swipe left or right to turn the page (column layouts; in the scroll layout a finger scrolls the text)
-    fromEvent<TouchEvent>(this.bookContainerElemRef().nativeElement, 'touchstart', {passive: true})
+    // On the whole reader, not the text box: the tap-to-turn zones lie over the page edges, where a thumb starts a swipe.
+    // Bars, drawers and the read-aloud panel are left out.
+    const readerEl = this.reader().nativeElement as HTMLElement;
+    fromEvent<TouchEvent>(readerEl, 'touchstart', {passive: true})
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(event => {
-        this.touchStart = event.touches.length === 1
+        const target = event.target as Element | null;
+        const onControl = !!target?.closest?.('.fixed-top, .bottom-bar, .reader-header, .offcanvas, app-book-narrator, button, a, input, select, textarea');
+        this.touchStart = event.touches.length === 1 && !onControl
           ? {x: event.touches[0].clientX, y: event.touches[0].clientY, time: Date.now()}
           : null;
       });
-    fromEvent<TouchEvent>(this.bookContainerElemRef().nativeElement, 'touchend', {passive: true})
+    fromEvent<TouchEvent>(readerEl, 'touchend', {passive: true})
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(event => this.handleSwipe(event));
 

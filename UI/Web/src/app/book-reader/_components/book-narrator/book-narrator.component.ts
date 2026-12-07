@@ -103,6 +103,8 @@ export class BookNarratorComponent implements OnInit {
   /** Reader is fetching a chapter */
   loading = input<boolean>(false);
   bookTitle = input<string>('');
+  /** The book's language from its own data (EPUB dc:language), used when a page has too little text to tell */
+  bookLang = input<string>('');
 
   /** Turn to the next column page within the chapter */
   nextPage = output<void>();
@@ -226,7 +228,7 @@ export class BookNarratorComponent implements OnInit {
     } else {
       // Too little text here: the language this book had last time, else a quick guess from this page.
       const known = this.load(this.bookLangKey(), '') as NarrateLang | '';
-      this.useLang(known || this.guessLang(this.chunks));
+      this.useLang(known || this.langFromBook() || this.guessLang(this.chunks));
     }
     if (this.chunks.length === 0) { this.toNextChapter(); return; }
     this.playAt(fromView ? this.firstVisible() : 0);
@@ -426,7 +428,7 @@ export class BookNarratorComponent implements OnInit {
     const latin = (text.match(/\p{Script=Latin}/gu) ?? []).length;
     const use = (lang: NarrateLang) => lang === this.lang() ? this.voice() : this.load('narrate.voice.' + lang, DEFAULT_VOICE[lang]);
     if (latin > arabic) {
-      const words = text.toLowerCase().replace(/ı/g, 'i').match(/[\p{L}']+/gu) ?? [];
+      const words = text.toLowerCase().replace(/ı|\u0307/g, m => m === 'ı' ? 'i' : '').match(/[\p{L}']+/gu) ?? [];
       const kmr = words.filter(w => KURMANJI.has(w)).length + (/[êîû]/i.test(text) ? 1 : 0);
       const en = words.filter(w => ENGLISH.has(w)).length;
       if (kmr > en) return use('kmr');
@@ -488,7 +490,7 @@ export class BookNarratorComponent implements OnInit {
         pieces.push(...this.splitLong(text, a, b));
       }
 
-      for (const [a, b] of pieces) {
+      for (const [a, b] of pieces.flatMap(([a, b]) => this.splitScripts(text, a, b))) {
         const raw = text.slice(a, b);
         const spoken = forSpeech(raw, pdf);
         // PDF: a line of only numbers is a page number or a footnote mark, not worth saying
@@ -501,6 +503,38 @@ export class BookNarratorComponent implements OnInit {
       }
     }
     return chunks;
+  }
+
+  /**
+   * A sentence with a Sorani run and a Latin run ("یەدوڵاڵ پەشابادی Citation/Atıf ...") is cut where the script changes,
+   * so each part is read by a voice for its own script. Runs of fewer than two words stay with their neighbour.
+   */
+  private splitScripts(text: string, a: number, b: number): [number, number][] {
+    type Run = {s: 'ar' | 'la'; from: number; to: number; words: number};
+    const runs: Run[] = [];
+    const re = /\S+/g;
+    re.lastIndex = a;
+    for (let m = re.exec(text); m && m.index < b; m = re.exec(text)) {
+      const w = m[0];
+      const ar = (w.match(/\p{Script=Arabic}/gu) ?? []).length, la = (w.match(/\p{Script=Latin}/gu) ?? []).length;
+      const end = Math.min(b, m.index + w.length);
+      const last = runs[runs.length - 1];
+      if (!ar && !la) { if (last) last.to = end; continue; } // numbers, marks: stay with the run before
+      const s = ar >= la ? 'ar' : 'la';
+      if (last && last.s === s) { last.to = end; last.words++; }
+      else runs.push({s, from: m.index, to: end, words: 1});
+    }
+    // fold short runs into the one before (or after, at the start)
+    for (let i = 0; i < runs.length && runs.length > 1;) {
+      if (runs[i].words >= 2) { i++; continue; }
+      const into = i > 0 ? runs[i - 1] : runs[i + 1];
+      into.from = Math.min(into.from, runs[i].from); into.to = Math.max(into.to, runs[i].to); into.words += runs[i].words;
+      runs.splice(i, 1);
+      for (let j = 1; j < runs.length;) { if (runs[j].s === runs[j - 1].s) { runs[j - 1].to = runs[j].to; runs[j - 1].words += runs[j].words; runs.splice(j, 1); } else j++; }
+      i = 0;
+    }
+    if (runs.length < 2) return [[a, b]];
+    return runs.map((r, i) => [i === 0 ? a : r.from, i === runs.length - 1 ? b : runs[i + 1].from] as [number, number]);
   }
 
   private splitLong(text: string, a: number, b: number): [number, number][] {
@@ -570,7 +604,7 @@ export class BookNarratorComponent implements OnInit {
     }
     const nodes: Piece[] = [];
     let text = '';
-    for (const line of lines) {
+    for (const line of this.layoutOrder(lines)) {
       const s = line.map(b => b.node.data).join('');
       const rtl = (s.match(/\p{Script=Arabic}/gu) ?? []).length > (s.match(/\p{Script=Latin}/gu) ?? []).length;
       const ordered = [...line].sort((a, b) => rtl ? b.r.right - a.r.right : a.r.left - b.r.left);
@@ -584,6 +618,46 @@ export class BookNarratorComponent implements OnInit {
       }
     }
     return {nodes, text};
+  }
+
+  /**
+   * Designed pages (flyers, covers, forms) often store their text frames in any order. Consecutive lines that sit one
+   * under the other form a block; a block comes after any block above it that it overlaps sideways, and after a block
+   * beside it on the reading side. Where layout says nothing (two columns' lower and upper paragraphs) the PDF's own
+   * order decides, which keeps columns right.
+   */
+  private layoutOrder<T extends {r: DOMRect}>(lines: T[][]): T[][] {
+    type Block = {lines: T[][]; top: number; bottom: number; left: number; right: number; i: number};
+    const box = (l: T[]) => ({top: Math.min(...l.map(b => b.r.top)), bottom: Math.max(...l.map(b => b.r.bottom)),
+      left: Math.min(...l.map(b => b.r.left)), right: Math.max(...l.map(b => b.r.right))});
+    const blocks: Block[] = [];
+    for (const line of lines) {
+      const r = box(line);
+      const cur = blocks[blocks.length - 1];
+      const h = r.bottom - r.top;
+      if (cur && r.top >= cur.bottom - h * 0.5 && r.top - cur.bottom < h * 1.8 && Math.min(r.right, cur.right) - Math.max(r.left, cur.left) > 0) {
+        cur.lines.push(line); cur.bottom = Math.max(cur.bottom, r.bottom); cur.left = Math.min(cur.left, r.left); cur.right = Math.max(cur.right, r.right);
+      } else blocks.push({lines: [line], ...r, i: blocks.length});
+    }
+    if (blocks.length < 2) return lines;
+    const all = lines.flat().map(b => (b as any).node?.data ?? '').join('');
+    const rtl = (all.match(/\p{Script=Arabic}/gu) ?? []).length > (all.match(/\p{Script=Latin}/gu) ?? []).length;
+    const before = (a: Block, b: Block) => {
+      const xOver = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+      const yOver = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (xOver > 0 && a.bottom <= b.top + 2) return true;
+      if (xOver <= 0 && yOver > 0.5 * Math.min(a.bottom - a.top, b.bottom - b.top)) return rtl ? a.left >= b.right : a.right <= b.left;
+      return false;
+    };
+    const left = [...blocks];
+    const out: Block[] = [];
+    while (left.length) {
+      const free = left.filter(b => !left.some(o => o !== b && before(o, b)));
+      const next = (free.length ? free : left).reduce((m, b) => b.i < m.i ? b : m);
+      out.push(next);
+      left.splice(left.indexOf(next), 1);
+    }
+    return out.flatMap(b => b.lines);
   }
 
   /** The page ranges behind text[from, to): one per text node it touches (pieces may be out of page order) */
@@ -623,7 +697,7 @@ export class BookNarratorComponent implements OnInit {
     const text = chunks.map(c => c.text).join(' ');
     if ((text.match(SORANI_LETTERS) ?? []).length > 0) return 'ckb';
     if (text.split(/\s+/).some(w => SORANI_LEGACY.has(w))) return 'ckb';
-    const words = text.toLowerCase().replace(/ı/g, 'i').match(/[\p{L}']+/gu) ?? [];
+    const words = text.toLowerCase().replace(/ı|\u0307/g, m => m === 'ı' ? 'i' : '').match(/[\p{L}']+/gu) ?? [];
     const k = words.filter(w => KURMANJI.has(w)).length, e = words.filter(w => ENGLISH.has(w)).length;
     return k > e ? 'kmr' : e > k ? 'en' : this.lang();
   }
@@ -640,6 +714,19 @@ export class BookNarratorComponent implements OnInit {
    * English, Sorani (Arabic script with Sorani letters, or old-font Sorani) or Kurmanji (Latin script, Kurmanji small
    * words). null = something else (Persian, Arabic, Turkish, garbled font text...). 'unsure' = too little text to judge.
    */
+  /** en / ckb / kmr from the book's language code; "ku" alone says Kurdish, the script on the page says which */
+  private langFromBook(): NarrateLang | '' {
+    const code = (this.bookLang() || '').toLowerCase().trim();
+    if (/^en\b/.test(code)) return 'en';
+    if (/^(ckb|ku-arab|ku-iq|ku-ir|sdh)\b/.test(code)) return 'ckb';
+    if (/^(kmr|ku-latn|ku-tr|ku-sy)\b/.test(code)) return 'kmr';
+    if (/^(ku|kur)\b/.test(code)) {
+      const text = this.chunks.map(c => c.text).join(' ');
+      return (text.match(/\p{Script=Arabic}/gu) ?? []).length > (text.match(/\p{Script=Latin}/gu) ?? []).length ? 'ckb' : 'kmr';
+    }
+    return '';
+  }
+
   private detectLang(chunks: Chunk[]): NarrateLang | null | 'unsure' {
     const text = chunks.slice(0, 120).map(c => c.text).join(' ');
     const arabic = (text.match(/\p{Script=Arabic}/gu) ?? []).length;
@@ -657,8 +744,8 @@ export class BookNarratorComponent implements OnInit {
       const ws = text.split(/\s+/);
       return ws.filter(w => SORANI_LEGACY.has(w)).length / Math.max(ws.length, 1) >= 0.03 ? 'ckb' : null;
     }
-    // Kurmanji set in Turkish fonts often has a dotless ı where i belongs
-    const words = (text.toLowerCase().replace(/ı/g, 'i').match(/[\p{L}']+/gu) ?? []).slice(0, 600);
+    // Kurmanji set in Turkish fonts often has a dotless ı where i belongs, and a capital İ lowercases to i plus a dot mark
+    const words = (text.toLowerCase().replace(/ı|\u0307/g, m => m === 'ı' ? 'i' : '').match(/[\p{L}']+/gu) ?? []).slice(0, 600);
     if (words.length < 60) return 'unsure';
     const share = (set: Set<string>) => words.filter(w => set.has(w)).length / words.length;
     const en = share(ENGLISH), kmr = share(KURMANJI);
